@@ -1,401 +1,279 @@
+import React from 'react';
 import { useState, useEffect, useRef, useCallback } from "react";
 
-// ═══════════════════════════════════════════════════════
-// QUESTION BANKS — 4 unique sets, each → distinct final word
-// All answers are exactly 2–3 uppercase letters (the fragments)
-// ═══════════════════════════════════════════════════════
-const QUESTION_SETS = [
-  {
-    id: "A",
-    finalWord: "MYSTERIOUS",
-    fragments: ["MY", "ST", "ER", "IO", "US"],
-    questions: [
-      { id: 1, text: "What two-letter first-person possessive pronoun means 'belonging to me'? (as in '__ team wins')", answer: "MY", points: 1000 },
-      { id: 2, text: "What is the standard two-letter postal abbreviation for 'Street' used in mailing addresses worldwide?", answer: "ST", points: 1100 },
-      { id: 3, text: "What two-letter comparative suffix turns 'fast' into 'faster' and 'slow' into 'slower'?", answer: "ER", points: 1200 },
-      { id: 4, text: "What is the two-letter name of Jupiter's innermost volcanic moon, known for its intense geological activity?", answer: "IO", points: 1300 },
-      { id: 5, text: "What two-letter objective pronoun refers to a group that includes the speaker? (as in 'help __ out')", answer: "US", points: 1400 },
-    ],
-  },
-  {
-    id: "B",
-    finalWord: "TOURNAMENT",
-    fragments: ["TO", "UR", "NA", "ME", "NT"],
-    questions: [
-      { id: 1, text: "What two-letter preposition expresses direction or destination? (as in 'going __ school')", answer: "TO", points: 1000 },
-      { id: 2, text: "What are the first two letters of the word 'URBAN', a common prefix meaning 'relating to a city'?", answer: "UR", points: 1100 },
-      { id: 3, text: "What is the chemical symbol for the element Sodium on the periodic table?", answer: "NA", points: 1200 },
-      { id: 4, text: "What two-letter objective pronoun refers to the speaker alone? (as in 'give it to __')", answer: "ME", points: 1300 },
-      { id: 5, text: "What two-letter abbreviation stands for 'Northern Territory', a major region in Australia?", answer: "NT", points: 1400 },
-    ],
-  },
-  {
-    id: "C",
-    finalWord: "WILDERNESS",
-    fragments: ["WI", "LD", "ER", "NE", "SS"],
-    questions: [
-      { id: 1, text: "What is the two-letter postal abbreviation for the US state of Wisconsin?", answer: "WI", points: 1000 },
-      { id: 2, text: "What two-letter abbreviation commonly stands for 'Learning Disability' in educational documentation?", answer: "LD", points: 1100 },
-      { id: 3, text: "What two-letter suffix converts an adjective to its comparative form? (example: cold → cold__)", answer: "ER", points: 1200 },
-      { id: 4, text: "What is the chemical symbol for the element Neon, used in glowing signs and lighting?", answer: "NE", points: 1300 },
-      { id: 5, text: "What two-letter abbreviation is widely used for 'Social Security' in the United States?", answer: "SS", points: 1400 },
-    ],
-  },
-  {
-    id: "D",
-    finalWord: "ACCOMPLISH",
-    fragments: ["AC", "CO", "MP", "LI", "SH"],
-    questions: [
-      { id: 1, text: "What two-letter abbreviation represents alternating current in electrical engineering?", answer: "AC", points: 1000 },
-      { id: 2, text: "What is the chemical symbol for the element Cobalt on the periodic table?", answer: "CO", points: 1100 },
-      { id: 3, text: "What two-letter abbreviation stands for 'Member of Parliament' in democratic governments?", answer: "MP", points: 1200 },
-      { id: 4, text: "What is the chemical symbol for Lithium, the lightest metal used in batteries and electronics?", answer: "LI", points: 1300 },
-      { id: 5, text: "What two-letter digraph produces the sound at the beginning of words like 'ship', 'shore', and 'shell'?", answer: "SH", points: 1400 },
-    ],
-  },
-];
+// ═══════════════════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════════════════
+const ADMIN_USER = "admin";
+const ADMIN_PASS = "ADM1N2025";
+const BASE_SCORE_PER_Q = 20;
+const INITIAL_BONUS = 30;
+const BONUS_STEPS = [30, 20, 10, 0];
 
-const BONUS_POINTS = 200;
-const BONUS_THRESHOLD_SECONDS = 420; // 7 minutes
-const FINAL_BASE_POINTS = 2000;
-const FINAL_BONUS_POINTS = 500;
-const ADMIN_PASSWORD = "ADM1N2025";
-
-// ═══════════════════════════════════════════════════════
-// STORAGE HELPERS
-// ═══════════════════════════════════════════════════════
-const storeGet = async (key) => {
-  try { const r = await window.storage.get(key); return r ? JSON.parse(r.value) : null; } catch { return null; }
-};
-const storeSet = async (key, value) => {
-  try { await window.storage.set(key, JSON.stringify(value)); } catch {}
-};
-const storeDel = async (key) => {
-  try { await window.storage.delete(key); } catch {}
+// ═══════════════════════════════════════════════════
+// STORAGE UTILITIES
+// ═══════════════════════════════════════════════════
+const store = {
+  get: (k) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del: (k) => { try { localStorage.removeItem(k); } catch {} },
 };
 
-const loadTeams = async () => (await storeGet("mm2_teams")) || [];
-const saveTeams = async (t) => storeSet("mm2_teams", t);
-const loadSession = async () => storeGet("mm2_session");
-const saveSession = async (name) => name ? storeSet("mm2_session", name) : storeDel("mm2_session");
+const getTeams       = ()    => store.get("th_teams")       || [];
+const saveTeams      = (t)   => store.set("th_teams", t);
+const getSets        = ()    => store.get("th_sets")        || [];
+const saveSets       = (s)   => store.set("th_sets", s);
+const getSession     = ()    => store.get("th_session");
+const saveSession    = (n)   => n ? store.set("th_session", n) : store.del("th_session");
+const getAdminSess   = ()    => !!store.get("th_admin");
+const saveAdminSess  = (v)   => v ? store.set("th_admin", true) : store.del("th_admin");
+const getGameState   = ()    => store.get("th_game") || { started: false, globalStartTime: null };
+const saveGameState  = (g)   => store.set("th_game", g);
 
-const hashPwd = (s) => {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) h = ((h << 5) + h) ^ s.charCodeAt(i);
-  return (h >>> 0).toString(36);
-};
+// ═══════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════
+const hashPwd    = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h) ^ s.charCodeAt(i); return (h >>> 0).toString(36); };
+const pad2       = (n) => String(n).padStart(2, "0");
+const fmtHMS     = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${pad2(Math.floor(s / 3600))}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`; };
+const fmtShort   = (ms) => { const s=Math.max(0,Math.floor(ms/1000)),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sc=s%60; return [h&&`${h}h`,m&&`${m}m`,`${sc}s`].filter(Boolean).join(" "); };
+const normalize  = (s) => s.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+const makeId     = ()  => Math.random().toString(36).slice(2, 10);
+const fileToB64  = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+const shuffle    = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-// ═══════════════════════════════════════════════════════
-// TIME HELPERS
-// ═══════════════════════════════════════════════════════
-const fmtElapsed = (ms) => {
-  const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  if (h > 0) return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
-  return `${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
-};
-const fmtReadable = (ms) => {
-  const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  const parts = [];
-  if (h > 0) parts.push(`${h}h`);
-  if (m > 0) parts.push(`${m}m`);
-  parts.push(`${s}s`);
-  return parts.join(" ");
-};
-const nowRealTime = () => {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}:${String(d.getSeconds()).padStart(2,"0")}`;
-};
-
-// ═══════════════════════════════════════════════════════
-// ANSWER VALIDATION — strict 2-3 char, no spaces
-// ═══════════════════════════════════════════════════════
-const validateAnswer = (raw) => {
-  const cleaned = raw.trim().toUpperCase().replace(/\s+/g, "");
-  if (cleaned.length < 2) return { valid: false, value: cleaned, error: "Answer must be at least 2 characters." };
-  if (cleaned.length > 3) return { valid: false, value: cleaned, error: "Answer must be at most 3 characters." };
-  if (/\s/.test(raw)) return { valid: false, value: cleaned, error: "Answer must not contain spaces." };
-  return { valid: true, value: cleaned, error: null };
-};
-
-// ═══════════════════════════════════════════════════════
-// SHUFFLE
-// ═══════════════════════════════════════════════════════
-const shuffle = (arr) => {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-};
-
-// ═══════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════
 // GLOBAL CSS
-// ═══════════════════════════════════════════════════════
-const STYLES = `
-@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap');
+// ═══════════════════════════════════════════════════
+const CSS = `
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@300;400;500;600&display=swap');
 
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
 html{scroll-behavior:smooth;}
-body{font-family:'Rajdhani',sans-serif;background:#020c1b;color:#ddeeff;min-height:100vh;overflow-x:hidden;}
+body{font-family:'Outfit',sans-serif;background:#04040e;color:#e2e4f0;min-height:100vh;overflow-x:hidden;}
 
 :root{
-  --navy:#020c1b;--dark:#051629;--mid:#0a2444;--accent:#00c8ff;--accent2:#0070e0;
-  --glow:rgba(0,200,255,.25);--glow2:rgba(0,200,255,.5);
-  --glass:rgba(5,22,41,.75);--border:rgba(0,150,255,.18);
-  --text:#ddeeff;--dim:#5588aa;
-  --ok:#00ff88;--err:#ff3366;--gold:#ffd700;--warn:#ffaa00;
+  --bg:#04040e;--bg2:#080818;--bg3:#0c0c22;
+  --surface:rgba(10,10,28,0.85);
+  --bdr:rgba(120,100,255,0.12);--bdr2:rgba(120,100,255,0.25);--bdr3:rgba(120,100,255,0.45);
+  --acc:#7c6fff;--acc2:#a99dff;--acc-dim:rgba(124,111,255,0.12);--acc-glow:rgba(124,111,255,0.35);
+  --vio:#b06fff;--vio-dim:rgba(176,111,255,0.1);
+  --gold:#f5c842;--gold-dim:rgba(245,200,66,0.1);--gold-glow:rgba(245,200,66,0.3);
+  --ok:#2affd4;--ok-dim:rgba(42,255,212,0.07);--ok-glow:rgba(42,255,212,0.3);
+  --err:#ff4777;--err-dim:rgba(255,71,119,0.1);--err-glow:rgba(255,71,119,0.3);
+  --warn:#ff9f43;--warn-dim:rgba(255,159,67,0.1);
+  --txt:#e2e4f0;--txt2:#8b8daa;--txt3:#45476a;
+  --r:18px;--rs:11px;
+  --grad:linear-gradient(135deg,#0a0a1f 0%,#0f0828 40%,#0a1240 100%);
 }
 
-#mm-canvas{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:0;}
-.wrap{position:relative;z-index:1;min-height:100vh;}
+canvas#bg{position:fixed;inset:0;z-index:0;pointer-events:none;}
+.wrap{position:relative;z-index:1;min-height:100vh;background:var(--grad);}
 
-/* NAV */
-.nav{
-  position:fixed;top:0;left:0;right:0;z-index:1000;
-  display:flex;align-items:center;justify-content:space-between;
-  padding:0 2rem;height:68px;
-  background:rgba(2,12,27,.9);
-  backdrop-filter:blur(24px);
-  border-bottom:1px solid var(--border);
-  box-shadow:0 0 40px rgba(0,80,200,.12);
-}
-.nav-brand{display:flex;align-items:center;gap:.75rem;cursor:pointer;}
-.nav-orb{
-  width:44px;height:44px;border-radius:50%;flex-shrink:0;
-  background:radial-gradient(circle at 35% 35%,#00c8ff,#003399);
-  display:flex;align-items:center;justify-content:center;
-  font-family:'Orbitron',monospace;font-weight:900;font-size:13px;color:#fff;
-  box-shadow:0 0 22px var(--glow2),inset 0 0 12px rgba(255,255,255,.08);
-  animation:orbPulse 3s ease-in-out infinite;
-}
-@keyframes orbPulse{0%,100%{box-shadow:0 0 22px var(--glow2)}50%{box-shadow:0 0 40px var(--accent),0 0 70px var(--glow)}}
-.nav-title{font-family:'Orbitron',monospace;font-weight:700;font-size:1.2rem;color:var(--accent);letter-spacing:3px;text-shadow:0 0 20px var(--accent);}
-.nav-links{display:flex;align-items:center;gap:.1rem;}
-.nl{
-  padding:.45rem .95rem;color:var(--dim);cursor:pointer;
-  font-size:.82rem;font-weight:600;letter-spacing:1px;border-radius:6px;
-  transition:all .2s;text-transform:uppercase;position:relative;
-  border:none;background:transparent;font-family:'Rajdhani',sans-serif;
-}
-.nl:hover{color:var(--accent);background:rgba(0,200,255,.07);}
-.nl.active{color:var(--accent);background:rgba(0,200,255,.1);text-shadow:0 0 10px var(--accent);}
-.nl.active::after{content:'';position:absolute;bottom:-1px;left:25%;right:25%;height:2px;background:var(--accent);box-shadow:0 0 8px var(--accent);border-radius:2px;}
-.nl.out{color:#ff8899;}
-.nl.out:hover{color:var(--err);background:rgba(255,50,100,.1);}
-.ham{display:none;flex-direction:column;gap:5px;cursor:pointer;padding:5px;}
-.ham span{display:block;width:24px;height:2px;background:var(--accent);border-radius:2px;transition:all .3s;}
-.mob-nav{display:none;flex-direction:column;background:rgba(2,12,27,.98);border-top:1px solid var(--border);padding:.75rem 0;position:absolute;top:68px;left:0;right:0;backdrop-filter:blur(24px);z-index:999;}
-.mob-nav.open{display:flex;}
-.mob-nav .nl{padding:.8rem 1.5rem;border-radius:0;width:100%;}
+.nav{position:fixed;top:0;left:0;right:0;z-index:900;height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 2.2rem;background:rgba(4,4,14,.92);backdrop-filter:blur(28px);border-bottom:1px solid var(--bdr);}
+.nav::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--acc),transparent);opacity:.4;}
+.nav-logo{display:flex;align-items:center;gap:.6rem;cursor:pointer;user-select:none;}
+.nav-gem{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#7c6fff,#2affd4);display:flex;align-items:center;justify-content:center;font-size:1rem;box-shadow:0 0 22px rgba(124,111,255,.45);}
+.nav-name{font-weight:800;font-size:1.05rem;letter-spacing:.2px;background:linear-gradient(90deg,#a99dff,#2affd4);-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+.nav-r{display:flex;align-items:center;gap:.2rem;}
+.nl{padding:.38rem .88rem;color:var(--txt2);font-size:.78rem;font-weight:600;letter-spacing:.5px;border-radius:8px;cursor:pointer;border:none;background:transparent;font-family:'Outfit',sans-serif;transition:all .2s;text-transform:uppercase;}
+.nl:hover{color:var(--txt);background:rgba(255,255,255,.05);}
+.nl.act{color:var(--acc2);background:var(--acc-dim);}
+.nl.red{color:var(--err);}.nl.red:hover{background:var(--err-dim);}
 
-/* PAGE */
-.page{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:80px 1rem 2rem;animation:fadeUp .45s ease;}
-.page.top-align{justify-content:flex-start;padding-top:90px;}
-@keyframes fadeUp{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:translateY(0)}}
+.page{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:82px 1.2rem 2.5rem;animation:pageIn .42s cubic-bezier(.22,1,.36,1);}
+.page.top{justify-content:flex-start;padding-top:90px;}
+@keyframes pageIn{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}
 
-/* GLASS CARD */
-.card{background:var(--glass);backdrop-filter:blur(22px);border:1px solid var(--border);border-radius:20px;box-shadow:0 0 45px rgba(0,100,200,.13),inset 0 1px 0 rgba(255,255,255,.04);padding:2.5rem;width:100%;max-width:500px;}
-.card.md{max-width:680px;}
-.card.lg{max-width:960px;}
+.card{background:var(--surface);backdrop-filter:blur(32px);border:1px solid var(--bdr);border-radius:var(--r);padding:2.3rem;width:100%;max-width:480px;box-shadow:0 8px 60px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.04);}
+.card.md{max-width:680px;}.card.lg{max-width:1000px;}.card.xl{max-width:1180px;}
+.card.ok{border-color:rgba(42,255,212,.3);box-shadow:0 0 60px rgba(42,255,212,.06);}
+.card.bad{border-color:rgba(255,71,119,.3);box-shadow:0 0 60px rgba(255,71,119,.06);}
+.card.gold{border-color:rgba(245,200,66,.3);box-shadow:0 0 60px rgba(245,200,66,.07);}
 
-/* TYPOGRAPHY */
-.pg-title{font-family:'Orbitron',monospace;font-size:1.45rem;font-weight:700;color:var(--accent);text-align:center;letter-spacing:3px;margin-bottom:.4rem;text-shadow:0 0 30px var(--glow2);}
-.pg-sub{color:var(--dim);text-align:center;font-size:.9rem;margin-bottom:2rem;letter-spacing:1px;}
-.divider{border:none;border-top:1px solid var(--border);margin:1.5rem 0;}
+.h1{font-size:1.9rem;font-weight:800;letter-spacing:-.5px;margin-bottom:.25rem;}
+.h2{font-size:1.4rem;font-weight:700;margin-bottom:.22rem;}
+.sub{color:var(--txt2);font-size:.88rem;margin-bottom:1.6rem;line-height:1.65;}
+.sec{font-size:.66rem;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;color:var(--txt3);margin-bottom:.75rem;padding-bottom:.4rem;border-bottom:1px solid var(--bdr);}
+.mono{font-family:'JetBrains Mono',monospace;}
 
-/* INPUTS */
-.ig{margin-bottom:1.15rem;}
-.il{display:block;font-size:.75rem;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--dim);margin-bottom:.35rem;}
-.if{width:100%;padding:.8rem 1rem;background:rgba(0,25,55,.65);border:1px solid var(--border);border-radius:10px;color:var(--text);font-family:'Rajdhani',sans-serif;font-size:1rem;font-weight:500;outline:none;transition:all .2s;letter-spacing:.5px;}
-.if:focus{border-color:var(--accent);box-shadow:0 0 14px var(--glow),0 0 28px rgba(0,200,255,.08);}
-.if.err{border-color:var(--err);box-shadow:0 0 12px rgba(255,50,100,.25);}
-.if.shake{animation:shake .4s ease;}
-.if.ans{font-size:1.15rem;text-align:center;letter-spacing:3px;font-family:'Orbitron',monospace;text-transform:uppercase;}
-@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
-.emsg{color:var(--err);font-size:.78rem;font-weight:500;margin-top:.35rem;animation:fadeUp .25s ease;}
+.ig{margin-bottom:1rem;}
+.il{display:block;font-size:.68rem;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--txt3);margin-bottom:.35rem;}
+.if{width:100%;padding:.75rem 1rem;background:rgba(255,255,255,.04);border:1px solid var(--bdr);border-radius:var(--rs);color:var(--txt);font-family:'Outfit',sans-serif;font-size:.93rem;outline:none;transition:all .22s;}
+.if:focus{border-color:var(--acc2);background:rgba(124,111,255,.07);box-shadow:0 0 0 3px rgba(124,111,255,.14);}
+.if.e{border-color:var(--err);background:var(--err-dim);}
+.if.shk{animation:shk .42s ease;}
+.if.big{font-size:1.2rem;text-align:center;letter-spacing:4px;font-family:'JetBrains Mono',monospace;}
+select.if{cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='%238b8daa'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right .75rem center;padding-right:2.4rem;}
+textarea.if{resize:vertical;min-height:85px;line-height:1.55;}
+@keyframes shk{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px)}40%{transform:translateX(9px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+.emsg{color:var(--err);font-size:.76rem;margin-top:.3rem;display:flex;align-items:center;gap:.3rem;animation:fup .22s ease;}
+@keyframes fup{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 
-/* BUTTONS */
-.btn{width:100%;padding:.85rem;background:linear-gradient(135deg,#005cc8,#00aaff);border:none;border-radius:10px;color:#fff;font-family:'Orbitron',monospace;font-size:.8rem;font-weight:700;letter-spacing:2px;cursor:pointer;transition:all .2s;box-shadow:0 0 20px rgba(0,140,255,.3);text-transform:uppercase;}
-.btn:hover:not(:disabled){transform:translateY(-2px) scale(1.01);box-shadow:0 0 35px rgba(0,200,255,.5),0 8px 22px rgba(0,0,0,.3);}
-.btn:disabled{opacity:.5;cursor:not-allowed;}
-.btn.sec{background:rgba(0,100,200,.18);border:1px solid var(--border);color:var(--accent);}
-.btn.danger{background:linear-gradient(135deg,#550020,#bb0040);box-shadow:0 0 20px rgba(255,0,80,.25);}
-.btn.gold-btn{background:linear-gradient(135deg,#664400,#cc8800);box-shadow:0 0 20px rgba(255,180,0,.3);}
-.btn.sm{padding:.35rem .85rem;font-size:.68rem;width:auto;letter-spacing:1.5px;}
+.btn{width:100%;padding:.82rem 1.25rem;background:linear-gradient(135deg,#6254f0,#8c80ff);border:none;border-radius:var(--rs);color:#fff;font-family:'Outfit',sans-serif;font-size:.87rem;font-weight:700;letter-spacing:.5px;cursor:pointer;transition:all .22s;box-shadow:0 4px 20px rgba(124,111,255,.25);user-select:none;position:relative;overflow:hidden;}
+.btn::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.12),transparent);opacity:0;transition:opacity .2s;}
+.btn:hover:not(:disabled)::before{opacity:1;}
+.btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 10px 35px rgba(124,111,255,.42);}
+.btn:active:not(:disabled){transform:translateY(0px);}
+.btn:disabled{opacity:.38;cursor:not-allowed;}
+.btn.sec{background:transparent;border:1px solid var(--bdr2);color:var(--acc2);box-shadow:none;}
+.btn.sec:hover:not(:disabled){background:var(--acc-dim);box-shadow:0 0 20px rgba(124,111,255,.18);}
+.btn.danger{background:linear-gradient(135deg,#a01535,#ff4777);box-shadow:0 4px 20px rgba(255,71,119,.25);}
+.btn.danger:hover:not(:disabled){box-shadow:0 10px 35px rgba(255,71,119,.42);}
+.btn.gold{background:linear-gradient(135deg,#9a7200,#f5c842);color:#160c00;box-shadow:0 4px 20px rgba(245,200,66,.25);}
+.btn.gold:hover:not(:disabled){box-shadow:0 10px 35px rgba(245,200,66,.42);}
+.btn.ok-btn{background:linear-gradient(135deg,#0d7a5f,#2affd4);color:#001a12;box-shadow:0 4px 20px rgba(42,255,212,.25);}
+.btn.ok-btn:hover:not(:disabled){box-shadow:0 10px 35px rgba(42,255,212,.42);}
+.btn.sm{padding:.42rem .9rem;font-size:.77rem;width:auto;}
+.btn.xs{padding:.28rem .65rem;font-size:.7rem;width:auto;}
+.btn.start-game{background:linear-gradient(135deg,#1a6e3a,#2affd4);color:#001812;box-shadow:0 6px 30px rgba(42,255,212,.35);font-size:.87rem;font-weight:800;letter-spacing:.8px;}
+.btn.start-game:hover:not(:disabled){box-shadow:0 12px 45px rgba(42,255,212,.55);}
+.brow{display:flex;gap:.65rem;margin-top:.55rem;}
+hr.div{border:none;border-top:1px solid var(--bdr);margin:1.5rem 0;}
 
-/* TIMER BAR */
-.timer-bar{
-  display:flex;align-items:center;justify-content:space-between;
-  background:rgba(0,25,60,.6);border:1px solid var(--border);border-radius:12px;
-  padding:.6rem 1.1rem;margin-bottom:1.5rem;gap:1rem;flex-wrap:wrap;
-}
-.timer-block{display:flex;align-items:center;gap:.5rem;}
-.timer-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);animation:blink 1s infinite;flex-shrink:0;}
-@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
-.timer-elapsed{font-family:'Orbitron',monospace;font-size:1rem;font-weight:700;color:var(--accent);text-shadow:0 0 14px var(--accent);}
-.timer-label{font-size:.65rem;letter-spacing:1.5px;text-transform:uppercase;color:var(--dim);}
-.realtime{font-family:'Orbitron',monospace;font-size:.78rem;color:var(--dim);letter-spacing:1px;}
+.bdg{display:inline-flex;align-items:center;gap:.28rem;padding:.2rem .65rem;border-radius:20px;font-size:.68rem;font-weight:700;letter-spacing:.5px;}
+.bdg.acc{background:var(--acc-dim);color:var(--acc2);border:1px solid rgba(124,111,255,.22);}
+.bdg.ok{background:var(--ok-dim);color:var(--ok);border:1px solid rgba(42,255,212,.22);}
+.bdg.err{background:var(--err-dim);color:var(--err);border:1px solid rgba(255,71,119,.22);}
+.bdg.gold{background:var(--gold-dim);color:var(--gold);border:1px solid rgba(245,200,66,.22);}
+.bdg.warn{background:var(--warn-dim);color:var(--warn);border:1px solid rgba(255,159,67,.22);}
+.bdg.dim{background:rgba(255,255,255,.04);color:var(--txt3);border:1px solid var(--bdr);}
+.bdg.vio{background:var(--vio-dim);color:var(--vio);border:1px solid rgba(176,111,255,.22);}
 
-/* PROGRESS */
-.prog-track{display:flex;gap:.4rem;margin-bottom:1.5rem;}
-.prog-step{flex:1;height:4px;border-radius:2px;background:rgba(0,100,200,.18);transition:all .4s;}
-.prog-step.done{background:var(--accent);box-shadow:0 0 8px var(--accent);}
-.prog-step.active{background:linear-gradient(90deg,var(--accent),rgba(0,200,255,.3));animation:progPulse 1.5s infinite;}
-@keyframes progPulse{0%,100%{box-shadow:0 0 6px var(--accent)}50%{box-shadow:0 0 16px var(--accent),0 0 26px var(--glow)}}
+.timer{display:flex;align-items:center;justify-content:center;gap:.6rem;background:rgba(42,255,212,.05);border:1px solid rgba(42,255,212,.18);border-radius:14px;padding:.52rem 1.2rem;margin-bottom:1.2rem;}
+.t-dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 9px var(--ok);animation:blink 1.1s infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.12}}
+.t-val{font-family:'JetBrains Mono',monospace;font-size:1.3rem;font-weight:500;color:var(--ok);letter-spacing:4px;text-shadow:0 0 18px rgba(42,255,212,.45);}
+.t-lbl{font-size:.63rem;letter-spacing:1.8px;text-transform:uppercase;color:var(--txt3);}
+.timer.done-timer .t-dot{background:var(--gold);box-shadow:0 0 9px var(--gold);}
+.timer.done-timer .t-val{color:var(--gold);text-shadow:0 0 18px rgba(245,200,66,.45);}
 
-/* QUESTION PAGE */
-.q-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem;gap:.5rem;flex-wrap:wrap;}
-.q-badge{padding:.25rem .75rem;border-radius:20px;font-family:'Orbitron',monospace;font-size:.68rem;font-weight:700;}
-.q-num{background:rgba(0,100,200,.2);border:1px solid rgba(0,150,255,.3);color:var(--accent2);}
-.q-pts{background:rgba(255,200,0,.1);border:1px solid rgba(255,200,0,.3);color:var(--gold);}
-.q-bonus-hint{background:rgba(0,255,136,.08);border:1px solid rgba(0,255,136,.2);color:var(--ok);font-size:.65rem;}
-.question-text{font-size:1.15rem;font-weight:500;line-height:1.65;color:var(--text);text-align:center;margin-bottom:1.75rem;}
+.prog{margin-bottom:1.2rem;}
+.prog-info{display:flex;justify-content:space-between;font-size:.7rem;color:var(--txt3);margin-bottom:.4rem;}
+.prog-track{height:5px;background:rgba(255,255,255,.05);border-radius:5px;overflow:hidden;}
+.prog-fill{height:100%;background:linear-gradient(90deg,var(--acc),var(--vio));border-radius:5px;transition:width .6s cubic-bezier(.22,1,.36,1);box-shadow:0 0 12px var(--acc);}
 
-/* RESULT PANEL */
-.result-panel{border-radius:12px;padding:1rem 1.25rem;margin-bottom:1.1rem;animation:fadeUp .35s ease;}
-.result-panel.correct{background:rgba(0,255,100,.07);border:1px solid rgba(0,255,100,.25);}
-.result-panel.incorrect{background:rgba(255,50,100,.07);border:1px solid rgba(255,50,100,.25);}
-.result-head{font-weight:700;letter-spacing:1px;margin-bottom:.5rem;}
-.result-head.ok{color:var(--ok);}
-.result-head.er{color:var(--err);}
-.pts-row{display:flex;justify-content:space-between;align-items:center;padding:.25rem 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:.85rem;}
-.pts-row:last-child{border-bottom:none;padding-top:.35rem;margin-top:.1rem;}
-.pts-row.total{font-weight:700;font-size:.95rem;color:var(--accent);}
-.pts-val{font-family:'Orbitron',monospace;font-size:.85rem;}
-.pts-val.bonus{color:var(--ok);}
-.pts-val.base{color:var(--text);}
-.pts-val.total-v{color:var(--accent);}
+.q-img{width:100%;max-height:360px;object-fit:contain;border-radius:14px;margin:1.1rem 0;border:1px solid var(--bdr);background:rgba(255,255,255,.02);transition:transform .32s,box-shadow .32s;cursor:zoom-in;}
+.q-img:hover{transform:scale(1.015);box-shadow:0 0 40px rgba(124,111,255,.2);}
 
-/* CURRENT STATS */
-.stats-row{display:flex;justify-content:center;gap:2rem;margin-bottom:1.25rem;flex-wrap:wrap;}
-.stat-mini{text-align:center;}
-.sm-val{font-family:'Orbitron',monospace;font-size:.95rem;font-weight:700;color:var(--accent);}
-.sm-lbl{font-size:.65rem;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim);margin-top:.1rem;}
+.fb{border-radius:11px;padding:.78rem 1rem;margin:.7rem 0;font-size:.9rem;font-weight:600;animation:fup .32s ease;display:flex;align-items:center;gap:.5rem;}
+.fb.ok{background:var(--ok-dim);border:1px solid rgba(42,255,212,.25);color:var(--ok);}
+.fb.bad{background:var(--err-dim);border:1px solid rgba(255,71,119,.25);color:var(--err);}
+.fb.warn{background:var(--warn-dim);border:1px solid rgba(255,159,67,.25);color:var(--warn);}
 
-/* FRAGMENT CHIPS */
-.frags{display:flex;gap:.4rem;justify-content:center;flex-wrap:wrap;margin:.75rem 0;}
-.frag-chip{padding:.25rem .6rem;background:rgba(0,200,255,.1);border:1px solid rgba(0,200,255,.35);border-radius:6px;font-family:'Orbitron',monospace;font-size:.82rem;font-weight:700;color:var(--accent);letter-spacing:2px;box-shadow:0 0 8px rgba(0,200,255,.18);animation:fadeUp .4s ease;}
+.bonus-row{display:flex;justify-content:center;gap:.5rem;margin:.75rem 0;}
+.bd{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:.64rem;font-weight:700;font-family:'JetBrains Mono',monospace;transition:all .32s;}
+.bd.on{background:var(--gold-dim);border:1px solid var(--gold);color:var(--gold);box-shadow:0 0 12px rgba(245,200,66,.3);}
+.bd.off{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);color:var(--txt3);}
 
-/* FINAL CHALLENGE */
-.final-title{font-family:'Orbitron',monospace;font-size:1.25rem;font-weight:900;color:var(--gold);letter-spacing:3px;text-align:center;margin-bottom:.4rem;text-shadow:0 0 30px rgba(255,200,0,.5);animation:goldGlow 2s infinite;}
-@keyframes goldGlow{0%,100%{text-shadow:0 0 20px var(--gold)}50%{text-shadow:0 0 40px var(--gold),0 0 70px rgba(255,150,0,.3)}}
-.frag-blocks{display:flex;flex-wrap:wrap;gap:.65rem;justify-content:center;margin:1.25rem 0;}
-.frag-block{width:60px;height:60px;display:flex;align-items:center;justify-content:center;background:rgba(0,200,255,.1);border:1px solid rgba(0,200,255,.5);border-radius:10px;font-family:'Orbitron',monospace;font-size:1rem;font-weight:700;color:var(--accent);letter-spacing:1px;box-shadow:0 0 14px rgba(0,200,255,.2);user-select:none;}
-.frag-block:nth-child(1){animation:float 3s ease-in-out infinite;}
-.frag-block:nth-child(2){animation:float 3s ease-in-out infinite .3s;}
-.frag-block:nth-child(3){animation:float 3s ease-in-out infinite .6s;}
-.frag-block:nth-child(4){animation:float 3s ease-in-out infinite .9s;}
-.frag-block:nth-child(5){animation:float 3s ease-in-out infinite 1.2s;}
-@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+.tbl{width:100%;border-collapse:separate;border-spacing:0 .3rem;}
+.tbl th{padding:.55rem .9rem;font-size:.63rem;letter-spacing:1.8px;text-transform:uppercase;color:var(--txt3);font-weight:700;text-align:left;border-bottom:1px solid var(--bdr);}
+.tbl td{padding:.78rem .9rem;background:rgba(255,255,255,.022);border-top:1px solid rgba(255,255,255,.035);border-bottom:1px solid rgba(255,255,255,.035);font-size:.86rem;transition:background .22s;}
+.tbl tr td:first-child{border-radius:11px 0 0 11px;border-left:1px solid rgba(255,255,255,.035);}
+.tbl tr td:last-child{border-radius:0 11px 11px 0;border-right:1px solid rgba(255,255,255,.035);}
+.tbl tr:hover td{background:rgba(124,111,255,.07);}
+.tbl tr.done td{background:rgba(42,255,212,.04);}
+.tbl tr.running td{background:rgba(245,200,66,.03);}
 
-/* LEADERBOARD */
-.lb-title{font-family:'Orbitron',monospace;font-size:1.7rem;font-weight:900;color:var(--accent);text-align:center;letter-spacing:4px;text-shadow:0 0 40px var(--glow2);margin-bottom:.3rem;}
-.lb-table{width:100%;border-collapse:separate;border-spacing:0 .35rem;}
-.lb-table th{padding:.6rem .9rem;font-size:.7rem;letter-spacing:2px;text-transform:uppercase;color:var(--dim);font-weight:600;border-bottom:1px solid var(--border);}
-.lb-row{transition:all .3s;animation:fadeUp .4s ease;}
-.lb-row td{padding:.85rem .9rem;background:rgba(0,18,48,.5);border-top:1px solid rgba(0,80,160,.18);border-bottom:1px solid rgba(0,80,160,.18);}
-.lb-row td:first-child{border-radius:10px 0 0 10px;border-left:1px solid rgba(0,80,160,.18);}
-.lb-row td:last-child{border-radius:0 10px 10px 0;border-right:1px solid rgba(0,80,160,.18);}
-.lb-row:hover td{background:rgba(0,100,200,.14);box-shadow:0 0 18px rgba(0,150,255,.08);}
-.lb-row.g1 td{background:rgba(255,200,0,.07);border-color:rgba(255,200,0,.18);}
-.lb-row.g2 td{background:rgba(192,192,192,.05);border-color:rgba(192,192,192,.12);}
-.lb-row.g3 td{background:rgba(200,100,40,.05);border-color:rgba(200,100,40,.12);}
-.rank-dot{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-family:'Orbitron',monospace;font-size:.72rem;font-weight:700;background:rgba(0,100,200,.2);border:1px solid rgba(0,150,255,.3);}
-.rank-dot.r1{background:rgba(255,200,0,.18);border-color:var(--gold);color:var(--gold);}
-.rank-dot.r2{background:rgba(192,192,192,.18);border-color:#aaa;color:#ccc;}
-.rank-dot.r3{background:rgba(200,100,40,.18);border-color:#cd7f32;color:#cd7f32;}
-.pts-cell{font-family:'Orbitron',monospace;color:var(--accent);font-weight:700;font-size:.9rem;text-shadow:0 0 10px rgba(0,200,255,.4);}
-.live-pill{display:inline-flex;align-items:center;gap:.4rem;font-size:.65rem;letter-spacing:2px;color:var(--ok);background:rgba(0,255,100,.07);border:1px solid rgba(0,255,100,.22);padding:.2rem .65rem;border-radius:12px;font-family:'Orbitron',monospace;}
-.done-pill{display:inline-flex;align-items:center;gap:.3rem;font-size:.68rem;color:var(--gold);background:rgba(255,200,0,.08);border:1px solid rgba(255,200,0,.28);padding:.15rem .5rem;border-radius:10px;}
+.aa{padding:.28rem .7rem;font-size:.7rem;font-family:'Outfit',sans-serif;font-weight:700;border-radius:7px;cursor:pointer;border:1px solid;transition:all .16s;background:transparent;margin-right:.28rem;}
+.aa.edit{color:var(--acc2);border-color:rgba(124,111,255,.28);}.aa.edit:hover{background:var(--acc-dim);}
+.aa.del{color:var(--err);border-color:rgba(255,71,119,.28);}.aa.del:hover{background:var(--err-dim);}
 
-/* PROFILE */
-.avatar{width:78px;height:78px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#00aaff,#003388);display:flex;align-items:center;justify-content:center;font-family:'Orbitron',monospace;font-size:1.55rem;color:#fff;margin:0 auto 1.25rem;box-shadow:0 0 28px rgba(0,200,255,.4),0 0 55px rgba(0,100,255,.18);border:2px solid rgba(0,200,255,.28);animation:orbPulse 3s infinite;}
-.profile-name{font-family:'Orbitron',monospace;font-size:1.3rem;font-weight:700;text-align:center;color:var(--text);margin-bottom:.2rem;letter-spacing:2px;}
-.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:.85rem;margin:1.35rem 0;}
-.stat-card{background:rgba(0,28,65,.5);border:1px solid var(--border);border-radius:12px;padding:.9rem;text-align:center;transition:all .2s;}
-.stat-card:hover{border-color:rgba(0,200,255,.35);box-shadow:0 0 14px rgba(0,200,255,.09);}
-.sc-val{font-family:'Orbitron',monospace;font-size:1.35rem;font-weight:700;color:var(--accent);text-shadow:0 0 14px var(--glow);}
-.sc-lbl{font-size:.7rem;color:var(--dim);letter-spacing:1px;margin-top:.2rem;text-transform:uppercase;}
-.per-q-row{display:flex;justify-content:space-between;padding:.4rem .7rem;margin-bottom:.35rem;background:rgba(0,28,65,.4);border:1px solid var(--border);border-radius:8px;font-size:.83rem;align-items:center;}
-.per-q-pts{display:flex;gap:.75rem;align-items:center;}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:.75rem;margin-bottom:1.2rem;}
+.sc{background:rgba(255,255,255,.03);border:1px solid var(--bdr);border-radius:14px;padding:.9rem;text-align:center;transition:border-color .22s,box-shadow .22s;}
+.sc:hover{border-color:var(--bdr2);box-shadow:0 0 20px rgba(124,111,255,.1);}
+.sc-v{font-family:'JetBrains Mono',monospace;font-size:1.3rem;font-weight:500;color:var(--acc2);}
+.sc-l{font-size:.63rem;color:var(--txt3);letter-spacing:1.2px;text-transform:uppercase;margin-top:.2rem;}
 
-/* COMPLETE */
-.confetti{position:fixed;width:8px;height:8px;border-radius:2px;animation:confettiFall linear infinite;top:-12px;}
-@keyframes confettiFall{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(110vh) rotate(720deg);opacity:0}}
-.trophy-glow{animation:trophyGlow 2s infinite;}
-@keyframes trophyGlow{0%,100%{text-shadow:0 0 30px var(--gold)}50%{text-shadow:0 0 60px var(--gold),0 0 100px rgba(255,150,0,.4)}}
-.score-breakdown{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.75rem;margin:1.25rem 0;}
-.sbc{background:rgba(0,28,65,.5);border:1px solid var(--border);border-radius:10px;padding:.8rem;text-align:center;}
-.sbc-val{font-family:'Orbitron',monospace;font-size:1.2rem;font-weight:700;}
-.sbc-lbl{font-size:.68rem;color:var(--dim);letter-spacing:1px;text-transform:uppercase;margin-top:.15rem;}
-.treasure-badge{text-align:center;padding:.9rem;background:linear-gradient(135deg,rgba(255,200,0,.1),rgba(255,140,0,.08));border:1px solid rgba(255,200,0,.35);border-radius:12px;margin-top:.9rem;animation:trophyGlow 2s infinite;}
-.tb-title{font-family:'Orbitron',monospace;font-size:.85rem;letter-spacing:3px;color:var(--gold);}
+.tabs{display:flex;gap:.3rem;margin-bottom:1.5rem;background:rgba(255,255,255,.03);border:1px solid var(--bdr);border-radius:14px;padding:.35rem;}
+.tab{flex:1;padding:.5rem;text-align:center;font-size:.78rem;font-weight:700;letter-spacing:.5px;border-radius:10px;cursor:pointer;transition:all .22s;color:var(--txt3);}
+.tab.act{background:var(--acc-dim);color:var(--acc2);border:1px solid rgba(124,111,255,.22);box-shadow:0 2px 14px rgba(124,111,255,.15);}
+.tab:hover:not(.act){color:var(--txt);}
 
-/* ADMIN */
-.admin-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.9rem;margin-bottom:1.5rem;}
-.ag-card{background:rgba(0,28,65,.5);border:1px solid var(--border);border-radius:12px;padding:.9rem;text-align:center;}
-.ag-val{font-family:'Orbitron',monospace;font-size:1.8rem;font-weight:700;color:var(--accent);}
-.ag-lbl{font-size:.68rem;color:var(--dim);letter-spacing:1px;text-transform:uppercase;margin-top:.2rem;}
-.adm-table{width:100%;border-collapse:separate;border-spacing:0 .3rem;}
-.adm-table th{padding:.55rem .75rem;font-size:.68rem;letter-spacing:1.5px;text-transform:uppercase;color:var(--dim);font-weight:600;border-bottom:1px solid var(--border);text-align:left;}
-.adm-table td{padding:.65rem .75rem;background:rgba(0,18,48,.4);border-top:1px solid rgba(0,60,120,.18);border-bottom:1px solid rgba(0,60,120,.18);font-size:.85rem;}
-.adm-table tr td:first-child{border-radius:8px 0 0 8px;border-left:1px solid rgba(0,60,120,.18);}
-.adm-table tr td:last-child{border-radius:0 8px 8px 0;border-right:1px solid rgba(0,60,120,.18);}
-.adm-table tr.disq-row td{opacity:.4;text-decoration:line-through;}
-.aa-btn{padding:.22rem .55rem;font-size:.68rem;font-family:'Rajdhani',sans-serif;font-weight:600;letter-spacing:1px;border-radius:5px;cursor:pointer;border:1px solid;transition:all .15s;background:transparent;text-transform:uppercase;margin-right:.25rem;}
-.aa-btn.rst{color:var(--warn);border-color:rgba(255,170,0,.35);}
-.aa-btn.rst:hover{background:rgba(255,170,0,.12);}
-.aa-btn.dq{color:var(--err);border-color:rgba(255,50,100,.35);}
-.aa-btn.dq:hover{background:rgba(255,50,100,.12);}
-.aa-btn.adj{color:var(--accent);border-color:rgba(0,200,255,.3);}
-.aa-btn.adj:hover{background:rgba(0,200,255,.1);}
-.sdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:.35rem;}
-.sdot.active{background:var(--ok);box-shadow:0 0 5px var(--ok);}
-.sdot.done{background:var(--gold);box-shadow:0 0 5px var(--gold);}
-.sdot.idle{background:var(--dim);}
+.qi{background:rgba(255,255,255,.025);border:1px solid var(--bdr);border-radius:14px;padding:1.1rem;margin-bottom:.75rem;}
+.qi-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem;}
+.prev-img{max-width:170px;max-height:120px;object-fit:contain;border-radius:9px;border:1px solid var(--bdr);margin-top:.5rem;}
 
-/* RULES */
-.rules-section{margin-bottom:1.5rem;}
-.rules-section h3{font-family:'Orbitron',monospace;font-size:.85rem;color:var(--accent);letter-spacing:2px;margin-bottom:.75rem;padding-bottom:.4rem;border-bottom:1px solid var(--border);}
-.rule-item{display:flex;gap:.75rem;margin-bottom:.65rem;font-size:.9rem;line-height:1.55;color:var(--dim);}
-.rule-num{width:22px;height:22px;border-radius:50%;background:rgba(0,200,255,.12);border:1px solid rgba(0,200,255,.3);display:flex;align-items:center;justify-content:center;font-family:'Orbitron',monospace;font-size:.6rem;color:var(--accent);flex-shrink:0;margin-top:.1rem;}
-.rule-item strong{color:var(--text);}
-.example-box{background:rgba(0,25,60,.6);border:1px solid rgba(0,200,255,.2);border-left:3px solid var(--accent);border-radius:8px;padding:1rem 1.15rem;margin-top:.75rem;font-size:.85rem;line-height:1.65;color:var(--dim);}
-.example-box strong{color:var(--text);}
-.important-note{background:rgba(255,200,0,.06);border:1px solid rgba(255,200,0,.25);border-radius:8px;padding:.75rem 1rem;font-size:.85rem;color:var(--warn);margin-top:1.5rem;text-align:center;letter-spacing:.5px;}
+.img-modal{position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;cursor:zoom-out;animation:fup .22s;}
+.img-modal img{max-width:93vw;max-height:93vh;object-fit:contain;border-radius:14px;}
 
-@media(max-width:640px){
-  .ham{display:flex;}.nav-links{display:none;}
-  .card{padding:1.4rem;}.admin-grid{grid-template-columns:repeat(2,1fr);}
-  .stats-grid{grid-template-columns:1fr 1fr;}
-  .score-breakdown{grid-template-columns:1fr;}
-  .pg-title{font-size:1.1rem;}.lb-title{font-size:1.2rem;}
-  .q-header{gap:.35rem;}
-}
+.rb{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:.72rem;}
+.rb.r1{background:rgba(245,200,66,.14);border:1px solid var(--gold);color:var(--gold);}
+.rb.r2{background:rgba(192,192,192,.1);border:1px solid #aaa;color:#ccc;}
+.rb.r3{background:rgba(200,110,40,.1);border:1px solid #cd7f32;color:#cd7f32;}
+.rb.rn{background:rgba(255,255,255,.04);border:1px solid var(--bdr);color:var(--txt3);}
+
+.cf{position:fixed;width:7px;height:7px;border-radius:2px;animation:cfal linear infinite;top:-10px;}
+@keyframes cfal{0%{transform:translateY(0) rotate(0);opacity:1}100%{transform:translateY(110vh) rotate(540deg);opacity:0}}
+
+.score-hero{font-family:'JetBrains Mono',monospace;font-size:5rem;font-weight:500;color:var(--acc2);text-shadow:0 0 50px rgba(124,111,255,.55);letter-spacing:-2px;text-align:center;animation:pop .55s cubic-bezier(.22,1,.36,1);}
+@keyframes pop{from{transform:scale(.55);opacity:0}to{transform:scale(1);opacity:1}}
+
+.moverlay{position:fixed;inset:0;background:rgba(4,4,14,.88);backdrop-filter:blur(10px);z-index:2000;display:flex;align-items:center;justify-content:center;animation:fup .22s;}
+.mbox{background:var(--bg2);border:1px solid var(--bdr2);border-radius:22px;padding:2.2rem;max-width:460px;width:94%;box-shadow:0 24px 70px rgba(0,0,0,.6);}
+.mtitle{font-size:1.05rem;font-weight:800;color:var(--txt);margin-bottom:.5rem;}
+.mbody{color:var(--txt2);font-size:.88rem;line-height:1.65;margin-bottom:1.5rem;}
+
+.rule-item{display:flex;gap:.68rem;margin-bottom:.65rem;font-size:.88rem;line-height:1.65;color:var(--txt2);}
+.rule-num{width:22px;height:22px;border-radius:50%;background:var(--acc-dim);border:1px solid rgba(124,111,255,.28);display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:.6rem;color:var(--acc2);flex-shrink:0;margin-top:.15rem;}
+.rule-item strong{color:var(--txt);}
+
+.wait-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3rem;text-align:center;}
+.wait-orbit{width:88px;height:88px;border-radius:50%;border:2px solid transparent;border-top-color:var(--acc);border-right-color:var(--ok);animation:spin 1.5s linear infinite;margin:0 auto 1.5rem;box-shadow:0 0 30px rgba(124,111,255,.3);}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.wait-text{font-size:1.12rem;font-weight:800;color:var(--acc2);letter-spacing:.5px;margin-bottom:.5rem;}
+.wait-sub{font-size:.84rem;color:var(--txt3);}
+.wait-pulse{animation:wp 1.4s ease-in-out infinite;}
+@keyframes wp{0%,100%{opacity:1}50%{opacity:.4}}
+
+.jumble-container{display:flex;flex-wrap:wrap;justify-content:center;gap:.55rem;padding:1.5rem;background:rgba(124,111,255,.05);border:1px solid rgba(124,111,255,.2);border-radius:18px;margin:1rem 0;box-shadow:inset 0 0 40px rgba(124,111,255,.05),0 0 40px rgba(124,111,255,.08);}
+.letter-block{width:48px;height:54px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:1.45rem;font-weight:700;color:var(--acc2);background:rgba(124,111,255,.1);border:1px solid rgba(124,111,255,.3);border-radius:12px;text-transform:uppercase;transition:transform .22s,box-shadow .22s,border-color .22s,color .22s;box-shadow:0 4px 15px rgba(124,111,255,.12),inset 0 1px 0 rgba(255,255,255,.06);cursor:default;user-select:none;}
+.letter-block:hover{transform:translateY(-5px) scale(1.1) !important;box-shadow:0 10px 28px rgba(124,111,255,.35),0 0 22px rgba(124,111,255,.28);border-color:var(--acc2);color:#fff;}
+.letter-block:nth-child(3n+1){animation:lf1 3.2s ease-in-out infinite;}
+.letter-block:nth-child(3n+2){animation:lf2 3.6s ease-in-out infinite .4s;}
+.letter-block:nth-child(3n){animation:lf3 2.9s ease-in-out infinite .8s;}
+@keyframes lf1{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-7px) rotate(1.5deg)}}
+@keyframes lf2{0%,100%{transform:translateY(-3px) rotate(1deg)}50%{transform:translateY(4px) rotate(-1deg)}}
+@keyframes lf3{0%,100%{transform:translateY(0) rotate(.5deg)}50%{transform:translateY(-9px) rotate(-.5deg)}}
+
+.lock-icon{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;font-size:.95rem;transition:all .3s;cursor:pointer;}
+.lock-icon.locked{background:rgba(42,255,212,.1);border:1px solid rgba(42,255,212,.3);box-shadow:0 0 14px rgba(42,255,212,.22);animation:lockPulse 2.5s ease-in-out infinite;}
+.lock-icon.unlocked{background:rgba(245,200,66,.1);border:1px solid rgba(245,200,66,.3);}
+@keyframes lockPulse{0%,100%{box-shadow:0 0 12px rgba(42,255,212,.2)}50%{box-shadow:0 0 24px rgba(42,255,212,.45)}}
+
+.ctrl-bar{background:rgba(42,255,212,.04);border:1px solid rgba(42,255,212,.18);border-radius:16px;padding:1.2rem 1.5rem;margin-bottom:1.5rem;display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;}
+.ctrl-bar.running{background:rgba(245,200,66,.04);border-color:rgba(245,200,66,.18);}
+
+.pw-cell{display:flex;align-items:center;}
+.pw-blur{filter:blur(4px);transition:filter .25s;cursor:pointer;font-family:'JetBrains Mono',monospace;font-size:.78rem;color:var(--txt2);user-select:none;}
+.pw-blur:hover{filter:blur(0);}
+
+@keyframes scoreUp{0%{transform:translateY(8px);opacity:0}100%{transform:translateY(0);opacity:1}}
+.score-anim{animation:scoreUp .4s cubic-bezier(.22,1,.36,1);}
+
+@media(max-width:640px){.card{padding:1.4rem;}.h1{font-size:1.55rem;}.nav{padding:0 1rem;}.sgrid{grid-template-columns:1fr 1fr;}.ctrl-bar{flex-direction:column;align-items:flex-start;}}
 `;
 
-// ═══════════════════════════════════════════════════════
-// PARTICLES
-// ═══════════════════════════════════════════════════════
-function Particles() {
+// ═══════════════════════════════════════════════════
+// CANVAS BACKGROUND
+// ═══════════════════════════════════════════════════
+function CanvasBg() {
   const ref = useRef(null);
   useEffect(() => {
-    const c = ref.current;
-    const ctx = c.getContext("2d");
-    let W = (c.width = window.innerWidth), H = (c.height = window.innerHeight), af;
-    const nodes = Array.from({ length: 65 }, () => ({
-      x: Math.random() * W, y: Math.random() * H,
-      vx: (Math.random() - .5) * .38, vy: (Math.random() - .5) * .38, r: Math.random() * 1.8 + .8,
-    }));
-    const resize = () => { W = c.width = window.innerWidth; H = c.height = window.innerHeight; };
-    window.addEventListener("resize", resize);
+    const c = ref.current, ctx = c.getContext("2d");
+    let W, H, nodes = [], af;
+    const init = () => {
+      W = c.width = window.innerWidth;
+      H = c.height = window.innerHeight;
+      nodes = Array.from({ length: 60 }, () => ({
+        x: Math.random() * W, y: Math.random() * H,
+        vx: (Math.random() - .5) * .22, vy: (Math.random() - .5) * .22,
+        r: Math.random() * 1.5 + .4,
+        hue: [258, 270, 195, 285][Math.floor(Math.random() * 4)],
+      }));
+    };
+    init();
+    window.addEventListener("resize", init);
     const draw = () => {
       ctx.clearRect(0, 0, W, H);
       nodes.forEach(n => {
@@ -403,564 +281,1065 @@ function Particles() {
         if (n.x < 0 || n.x > W) n.vx *= -1;
         if (n.y < 0 || n.y > H) n.vy *= -1;
         ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(0,160,255,.45)"; ctx.fill();
+        ctx.fillStyle = `hsla(${n.hue},80%,72%,0.28)`; ctx.fill();
       });
-      nodes.forEach((a, i) => nodes.slice(i + 1).forEach(b => {
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (d < 115) {
-          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
-          ctx.strokeStyle = `rgba(0,140,255,${.13 * (1 - d / 115)})`; ctx.lineWidth = .5; ctx.stroke();
+      for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+        const d = Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y);
+        if (d < 110) {
+          ctx.beginPath(); ctx.moveTo(nodes[i].x, nodes[i].y); ctx.lineTo(nodes[j].x, nodes[j].y);
+          ctx.strokeStyle = `rgba(124,111,255,${.1 * (1 - d / 110)})`; ctx.lineWidth = .6; ctx.stroke();
         }
-      }));
+      }
       af = requestAnimationFrame(draw);
     };
     draw();
-    return () => { cancelAnimationFrame(af); window.removeEventListener("resize", resize); };
+    return () => { cancelAnimationFrame(af); window.removeEventListener("resize", init); };
   }, []);
-  return <canvas id="mm-canvas" ref={ref} />;
+  return <canvas id="bg" ref={ref} />;
 }
 
-// ═══════════════════════════════════════════════════════
-// MASTER TIMER HOOK — reads session_start_timestamp from team
-// ═══════════════════════════════════════════════════════
-function useMasterTimer(team) {
-  const [ms, setMs] = useState(0);
-  const [realTime, setRealTime] = useState(nowRealTime());
+// ═══════════════════════════════════════════════════
+// ANIMATED COUNTER
+// ═══════════════════════════════════════════════════
+function AnimCounter({ value, color }) {
+  const [display, setDisplay] = useState(value);
+  const [key, setKey] = useState(0);
+  const prev = useRef(value);
   useEffect(() => {
-    if (!team || !team.session_start_timestamp) return;
+    if (value === prev.current) return;
+    const start = prev.current;
+    const end = value;
+    const dur = 600;
+    const startT = Date.now();
     const tick = () => {
-      setMs(Date.now() - team.session_start_timestamp);
-      setRealTime(nowRealTime());
+      const p = Math.min((Date.now() - startT) / dur, 1);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setDisplay(Math.round(start + (end - start) * eased));
+      if (p < 1) requestAnimationFrame(tick);
+      else { setDisplay(end); prev.current = end; }
     };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [team?.session_start_timestamp]);
-  return { ms, realTime };
+    setKey(k => k + 1);
+    requestAnimationFrame(tick);
+  }, [value]);
+  return <span key={key} className="score-anim" style={{ color: color || "var(--acc2)", fontFamily: "'JetBrains Mono',monospace" }}>{display}</span>;
 }
 
-// ═══════════════════════════════════════════════════════
-// TIMER BAR COMPONENT
-// ═══════════════════════════════════════════════════════
-function TimerBar({ team }) {
-  const { ms, realTime } = useMasterTimer(team);
-  if (!team) return null;
+// ═══════════════════════════════════════════════════
+// NAVBAR
+// ═══════════════════════════════════════════════════
+function Navbar({ page, goTo, team, adminIn, onLogout, onAdminLogout }) {
+  const teamLinks = [
+    { k: "game", l: "Play" },
+    { k: "profile", l: "Profile" },
+    { k: "rules", l: "Rules" },
+  ];
   return (
-    <div className="timer-bar">
-      <div className="timer-block">
-        <div className="timer-dot" />
-        <div>
-          <div className="timer-label">Elapsed Time</div>
-          <div className="timer-elapsed">{fmtElapsed(ms)}</div>
-        </div>
+    <nav className="nav">
+      <div className="nav-logo" onClick={() => goTo(team ? "game" : adminIn ? "admin" : "home")}>
+        <div className="nav-gem">💎</div>
+        <span className="nav-name">TreasureHunt</span>
       </div>
-      <div>
-        <div className="timer-label" style={{ textAlign: "right" }}>Real Time</div>
-        <div className="realtime">{realTime}</div>
+      <div className="nav-r">
+        {!team && !adminIn && (
+          <>
+            <button className={`nl${page === "home" ? " act" : ""}`} onClick={() => goTo("home")}>Home</button>
+            <button className={`nl${page === "rules" ? " act" : ""}`} onClick={() => goTo("rules")}>Rules</button>
+          </>
+        )}
+        {team && teamLinks.map(({ k, l }) => (
+          <button key={k} className={`nl${page === k ? " act" : ""}`} onClick={() => goTo(k)}>{l}</button>
+        ))}
+        {team && <button className="nl red" onClick={onLogout}>Logout</button>}
+        {adminIn && <button className={`nl${page === "admin" ? " act" : ""}`} onClick={() => goTo("admin")}>Dashboard</button>}
+        {adminIn && <button className="nl red" onClick={onAdminLogout}>Logout</button>}
       </div>
+    </nav>
+  );
+}
+
+// ═══════════════════════════════════════════════════
+// LIVE TIMER
+// ═══════════════════════════════════════════════════
+function Timer({ startTime, done }) {
+  const [ms, setMs] = useState(startTime ? Date.now() - startTime : 0);
+  useEffect(() => {
+    if (!startTime || done) return;
+    const id = setInterval(() => setMs(Date.now() - startTime), 1000);
+    return () => clearInterval(id);
+  }, [startTime, done]);
+  return (
+    <div className={`timer${done ? " done-timer" : ""}`}>
+      <div className="t-dot" />
+      <span className="t-lbl">{done ? "Final Time" : "Elapsed"}</span>
+      <span className="t-val mono">{fmtHMS(ms)}</span>
     </div>
   );
 }
 
-// ═══════════════════════════════════════════════════════
-// NAVBAR
-// ═══════════════════════════════════════════════════════
-function Navbar({ page, goTo, team, onLogout }) {
-  const [mob, setMob] = useState(false);
-  const links = team
-    ? [{ k: "game", l: "Play" }, { k: "profile", l: "Profile" }, { k: "rules", l: "Rules" }]
-    : [{ k: "rules", l: "Rules" }];
-  const Links = () => (
-    <>
-      {links.map(({ k, l }) => (
-        <button key={k} className={`nl${page === k ? " active" : ""}`} onClick={() => { goTo(k); setMob(false); }}>{l}</button>
-      ))}
-      {team && <button className="nl out" onClick={() => { onLogout(); setMob(false); }}>Logout</button>}
-    </>
+// ═══════════════════════════════════════════════════
+// LIVE ELAPSED CELL (admin table)
+// ═══════════════════════════════════════════════════
+function LiveElapsedCell({ team, globalStartTime }) {
+  const [ms, setMs] = useState(0);
+  useEffect(() => {
+    const st = globalStartTime;
+    if (!st) return;
+    if (team.endTime) { setMs(team.endTime - st); return; }
+    const id = setInterval(() => setMs(Date.now() - st), 1000);
+    return () => clearInterval(id);
+  }, [team.endTime, globalStartTime]);
+
+  if (!globalStartTime) return <span style={{ color: "var(--txt3)" }}>—</span>;
+  if (team.endTime) return (
+    <span style={{ fontFamily: "'JetBrains Mono',monospace", color: "var(--ok)", fontSize: ".82rem", fontWeight: 600 }}>
+      {fmtHMS(team.endTime - globalStartTime)}
+    </span>
   );
-  return (
-    <>
-      <nav className="nav">
-        <div className="nav-brand" onClick={() => goTo(team ? "game" : "landing")}>
-          <div className="nav-orb">MM</div>
-          <span className="nav-title">MAP MYST</span>
-        </div>
-        <div className="nav-links"><Links /></div>
-        <div className="ham" onClick={() => setMob(!mob)}>
-          <span /><span /><span />
-        </div>
-      </nav>
-      <div className={`mob-nav${mob ? " open" : ""}`}><Links /></div>
-    </>
-  );
+  return <span style={{ fontFamily: "'JetBrains Mono',monospace", color: "var(--warn)", fontSize: ".82rem" }}>{fmtHMS(ms)}</span>;
 }
 
-// ═══════════════════════════════════════════════════════
-// LANDING
-// ═══════════════════════════════════════════════════════
-function Landing({ goTo, setPreName, teams }) {
-  const [val, setVal] = useState("");
-  const [err, setErr] = useState("");
-  const submit = () => {
-    const n = val.trim();
-    if (n.length < 2) { setErr("Enter a team name (min 2 chars)."); return; }
-    setPreName(n);
-    goTo(teams.some(t => t.team_name.toLowerCase() === n.toLowerCase()) ? "login" : "register");
+// ═══════════════════════════════════════════════════
+// HOME PAGE
+// ═══════════════════════════════════════════════════
+function Home({ goTo }) {
+  const [name, setName] = useState(""), [err, setErr] = useState("");
+  const proceed = () => {
+    const n = name.trim();
+    if (n.length < 2) { setErr("Min 2 characters please."); return; }
+    const teams = getTeams();
+    const exists = teams.find(t => t.name.toLowerCase() === n.toLowerCase());
+    goTo(exists ? "login" : "register", n);
   };
   return (
     <div className="page">
       <div className="card" style={{ textAlign: "center" }}>
-        <div style={{ fontSize: "2.8rem", marginBottom: ".4rem" }}>🗺️</div>
-        <h1 className="pg-title">TEAM REGISTRATION PORTAL</h1>
-        <p className="pg-sub">Enter your team name to begin the expedition</p>
-        <div className="ig">
+        <div style={{ fontSize: "3.8rem", marginBottom: ".4rem" }}>🗺️</div>
+        <h1 className="h1">Treasure Hunt</h1>
+        <p className="sub">Enter your team name to begin or resume your expedition</p>
+        <div className="ig" style={{ textAlign: "left" }}>
           <label className="il">Team Name</label>
-          <input className={`if${err ? " err" : ""}`} placeholder="Enter Your Team Name" value={val}
-            onChange={e => { setVal(e.target.value); setErr(""); }}
-            onKeyDown={e => e.key === "Enter" && submit()} autoFocus />
-          {err && <p className="emsg">{err}</p>}
+          <input className={`if${err ? " e" : ""}`} placeholder="e.g. Team Alpha"
+            value={name} onChange={e => { setName(e.target.value); setErr(""); }}
+            onKeyDown={e => e.key === "Enter" && proceed()} autoFocus />
+          {err && <p className="emsg">⚠ {err}</p>}
         </div>
-        <button className="btn" onClick={submit}>SUBMIT</button>
-        <hr className="divider" />
-        <button className="btn sec" style={{ fontSize: ".75rem", padding: ".45rem" }} onClick={() => goTo("rules")}>
-          📋 VIEW RULES & GUIDELINES
-        </button>
+        <button className="btn" onClick={proceed}>Continue →</button>
+        <hr className="div" />
+        <button className="btn sec" onClick={() => goTo("rules")}>📋 View Rules</button>
       </div>
     </div>
   );
 }
 
-// ═══════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════
 // REGISTER
-// ═══════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════
 function Register({ preName, onRegister, goTo }) {
-  const [f, setF] = useState({ name: preName || "", pw: "", cpw: "" });
+  const [name, setName] = useState(preName || "");
+  const [pw, setPw] = useState("");
+  const [cpw, setCpw] = useState("");
   const [errs, setErrs] = useState({});
-  const [shk, setShk] = useState({});
-  const doShake = (k) => { setShk(p => ({ ...p, [k]: true })); setTimeout(() => setShk(p => ({ ...p, [k]: false })), 500); };
+  const [shks, setShks] = useState({});
+  const shk = (k) => { setShks(p => ({ ...p, [k]: true })); setTimeout(() => setShks(p => ({ ...p, [k]: false })), 500); };
+
   const submit = async () => {
     const e = {};
-    if (f.name.trim().length < 2) e.name = "Team name must be at least 2 characters.";
-    if (f.pw.length !== 3) e.pw = "Password must be exactly 3 characters.";
-    if (f.pw !== f.cpw) e.cpw = "Passwords do not match.";
-    if (Object.keys(e).length) { setErrs(e); Object.keys(e).forEach(doShake); return; }
-    const ok = await onRegister(f.name.trim(), f.pw);
-    if (!ok) { setErrs({ name: "Team name already taken." }); doShake("name"); }
+    if (name.trim().length < 2) e.name = "Min 2 characters.";
+    if (!pw) e.pw = "Password is required.";
+    if (pw && pw !== cpw) e.cpw = "Passwords do not match.";
+    if (Object.keys(e).length) { setErrs(e); Object.keys(e).forEach(shk); return; }
+    const ok = await onRegister(name.trim(), pw);
+    if (!ok) { setErrs({ name: "Team name already taken." }); shk("name"); }
   };
-  const F = ({ k, label, ph, type = "text", max }) => (
-    <div className="ig">
-      <label className="il">{label}</label>
-      <input className={`if${errs[k] ? " err" : ""}${shk[k] ? " shake" : ""}`} type={type}
-        placeholder={ph} maxLength={max} value={f[k]}
-        onChange={e => { setF(p => ({ ...p, [k]: e.target.value })); setErrs(p => ({ ...p, [k]: "" })); }}
-        onKeyDown={e => e.key === "Enter" && submit()} />
-      {errs[k] && <p className="emsg">{errs[k]}</p>}
-    </div>
-  );
+
   return (
     <div className="page">
       <div className="card">
-        <h1 className="pg-title">REGISTER TEAM</h1>
-        <p className="pg-sub">Create your account to begin the hunt</p>
-        <F k="name" label="Team Name" ph="Your Team Name" />
-        <F k="pw" label="Password — exactly 3 characters" ph="3-char secret" type="password" max={3} />
-        <F k="cpw" label="Confirm Password" ph="Repeat password" type="password" max={3} />
-        <button className="btn" onClick={submit} style={{ marginBottom: ".65rem" }}>REGISTER & START HUNT</button>
-        <button className="btn sec" onClick={() => goTo("landing")} style={{ fontSize: ".78rem" }}>← Back</button>
+        <h1 className="h1">Register Team</h1>
+        <p className="sub">Create your account to join the expedition</p>
+        {[
+          { k: "name", l: "Team Name", val: name, set: setName, type: "text", ph: "Your team name" },
+          { k: "pw", l: "Password", val: pw, set: setPw, type: "password", ph: "Choose a password" },
+          { k: "cpw", l: "Confirm Password", val: cpw, set: setCpw, type: "password", ph: "Repeat password" },
+        ].map(({ k, l, val, set, type, ph }) => (
+          <div className="ig" key={k}>
+            <label className="il">{l}</label>
+            <input type={type} className={`if${errs[k] ? " e" : ""}${shks[k] ? " shk" : ""}`} placeholder={ph}
+              value={val} onChange={e => { set(e.target.value); setErrs(p => ({ ...p, [k]: "" })); }}
+              onKeyDown={e => e.key === "Enter" && submit()} />
+            {errs[k] && <p className="emsg">⚠ {errs[k]}</p>}
+          </div>
+        ))}
+        <div className="brow">
+          <button className="btn sec" onClick={() => goTo("home")}>← Back</button>
+          <button className="btn" onClick={submit}>Register & Join</button>
+        </div>
       </div>
     </div>
   );
 }
 
-// ═══════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════
 // LOGIN
-// ═══════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════
 function Login({ preName, onLogin, goTo }) {
-  const [f, setF] = useState({ name: preName || "", pw: "" });
+  const [name, setName] = useState(preName || "");
+  const [pw, setPw] = useState("");
   const [err, setErr] = useState("");
   const [shk, setShk] = useState(false);
+
   const submit = async () => {
-    const ok = await onLogin(f.name.trim(), f.pw);
+    if (!name.trim()) { setErr("Enter your team name."); return; }
+    const ok = await onLogin(name.trim(), pw);
     if (!ok) { setErr("Invalid team name or password."); setShk(true); setTimeout(() => setShk(false), 500); }
   };
+
   return (
     <div className="page">
-      <div className="card">
-        <h1 className="pg-title">WELCOME BACK</h1>
-        <p className="pg-sub">Login to resume your mission</p>
-        {err && (
-          <div style={{ padding: ".65rem 1rem", background: "rgba(255,50,100,.09)", border: "1px solid rgba(255,50,100,.3)", borderRadius: "8px", color: "var(--err)", marginBottom: "1rem", textAlign: "center", fontSize: ".88rem", animation: "fadeUp .3s ease" }}>
-            {err}
-          </div>
-        )}
-        {["name", "pw"].map(k => (
-          <div key={k} className="ig">
-            <label className="il">{k === "name" ? "Team Name" : "Password"}</label>
-            <input className={`if${shk ? " shake" : ""}`} type={k === "pw" ? "password" : "text"}
-              placeholder={k === "name" ? "Your Team Name" : "3-char password"} maxLength={k === "pw" ? 3 : undefined}
-              value={f[k]} onChange={e => { setF(p => ({ ...p, [k]: e.target.value })); setErr(""); }}
+      <div className={`card${shk ? " bad" : ""}`}>
+        <h1 className="h1">Welcome Back</h1>
+        <p className="sub">Login to resume your mission</p>
+        {err && <div className="fb bad">⚠ {err}</div>}
+        {[
+          { l: "Team Name", v: name, set: setName, t: "text" },
+          { l: "Password", v: pw, set: setPw, t: "password" },
+        ].map(({ l, v, set, t }) => (
+          <div className="ig" key={l}>
+            <label className="il">{l}</label>
+            <input type={t} className={`if${shk ? " shk" : ""}`} value={v}
+              onChange={e => { set(e.target.value); setErr(""); }}
               onKeyDown={e => e.key === "Enter" && submit()} />
           </div>
         ))}
-        <button className="btn" onClick={submit} style={{ marginBottom: ".65rem" }}>LOGIN & RESUME</button>
-        <button className="btn sec" onClick={() => goTo("landing")} style={{ fontSize: ".78rem" }}>← Back</button>
+        <div className="brow">
+          <button className="btn sec" onClick={() => goTo("home")}>← Back</button>
+          <button className="btn" onClick={submit}>Login & Resume</button>
+        </div>
       </div>
     </div>
   );
 }
 
-// ═══════════════════════════════════════════════════════
-// GAME PAGE
-// ═══════════════════════════════════════════════════════
-function Game({ team, onAnswer }) {
-  const qIdx = team.current_question_number - 1;
-  const qSet = QUESTION_SETS.find(s => s.id === team.assigned_question_set_id);
-  const question = qSet?.questions[qIdx];
-  const [ans, setAns] = useState("");
-  const [validErr, setValidErr] = useState("");
-  const [shake, setShake] = useState(false);
-  const [result, setResult] = useState(null); // null | {correct, base, bonus, newTotal}
-  const [busy, setBusy] = useState(false);
-  const qStartRef = useRef(Date.now());
-  const inputRef = useRef(null);
+// ═══════════════════════════════════════════════════
+// ADMIN LOGIN
+// ═══════════════════════════════════════════════════
+function AdminLogin({ onAdminLogin }) {
+  const [user, setUser] = useState("");
+  const [pw, setPw] = useState("");
+  const [err, setErr] = useState("");
+  const [shk, setShk] = useState(false);
+
+  const submit = () => {
+    if (user === ADMIN_USER && pw === ADMIN_PASS) { onAdminLogin(); }
+    else { setErr("Invalid credentials."); setShk(true); setTimeout(() => setShk(false), 500); }
+  };
+
+  return (
+    <div className="page">
+      <div className="card">
+        <div style={{ fontSize: "2.2rem", textAlign: "center", marginBottom: ".4rem" }}>🔐</div>
+        <h1 className="h1" style={{ textAlign: "center" }}>Admin Access</h1>
+        <p className="sub" style={{ textAlign: "center" }}>Restricted — administrators only</p>
+        {err && <div className="fb bad">⚠ {err}</div>}
+        {[
+          { l: "Username", v: user, set: setUser, t: "text" },
+          { l: "Password", v: pw, set: setPw, t: "password" },
+        ].map(({ l, v, set, t }) => (
+          <div className="ig" key={l}>
+            <label className="il">{l}</label>
+            <input type={t} className={`if${shk ? " shk" : ""}`} value={v}
+              onChange={e => { set(e.target.value); setErr(""); }}
+              onKeyDown={e => e.key === "Enter" && submit()} />
+          </div>
+        ))}
+        <button className="btn" onClick={submit}>Access Dashboard</button>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════
+// SET BUILDER
+// ═══════════════════════════════════════════════════
+function SetBuilder({ existing, onSave, onCancel }) {
+  const blank = (i) => ({ id: makeId(), type: i < 5 ? "image" : "text", imageData: null, questionText: "", answer: "" });
+  const [title, setTitle] = useState(existing?.title || "");
+  const [qs, setQs] = useState(existing?.questions || Array.from({ length: 6 }, (_, i) => blank(i)));
+  const [errs, setErrs] = useState([]);
+
+  const upd = (i, patch) => setQs(prev => prev.map((q, idx) => idx === i ? { ...q, ...patch } : q));
+  const handleImg = async (i, file) => { if (!file) return; const b64 = await fileToB64(file); upd(i, { imageData: b64 }); };
+
+  const validate = () => {
+    const e = [];
+    if (!title.trim()) e.push("Set title required.");
+    qs.forEach((q, i) => {
+      if (q.type === "image" && !q.imageData) e.push(`Q${i + 1}: Upload an image.`);
+      if (q.type === "text" && !q.questionText.trim()) e.push(`Q${i + 1}: Enter riddle text.`);
+      if (!q.answer.trim()) e.push(`Q${i + 1}: Enter the answer.`);
+    });
+    setErrs(e);
+    return e.length === 0;
+  };
+
+  const save = () => { if (!validate()) return; onSave({ id: existing?.id || makeId(), title: title.trim(), questions: qs }); };
+
+  return (
+    <div>
+      <div className="ig">
+        <label className="il">Set Title</label>
+        <input className="if" placeholder="e.g. Campus Hunt — Set A" value={title} onChange={e => setTitle(e.target.value)} />
+      </div>
+      {errs.length > 0 && <div className="fb bad" style={{ marginBottom: ".75rem" }}>{errs.map((e, i) => <div key={i}>• {e}</div>)}</div>}
+      {qs.map((q, i) => (
+        <div key={q.id} className="qi">
+          <div className="qi-head">
+            <span style={{ fontWeight: 700, fontSize: ".86rem", color: "var(--acc2)" }}>
+              {i === 5 ? "Q6 — Final Text Riddle (jumbled letters shown)" : `Q${i + 1} — Image Clue`}
+            </span>
+            <span className={`bdg ${q.type === "image" ? "acc" : "warn"}`}>{q.type}</span>
+          </div>
+          {q.type === "image" && (
+            <>
+              <div className="ig" style={{ marginBottom: ".5rem" }}>
+                <label className="il">Upload Image Clue</label>
+                <input type="file" accept="image/*" className="if" style={{ padding: ".45rem" }} onChange={e => handleImg(i, e.target.files?.[0])} />
+              </div>
+              {q.imageData && <img src={q.imageData} className="prev-img" alt="preview" />}
+            </>
+          )}
+          {q.type === "text" && (
+            <div className="ig" style={{ marginBottom: ".5rem" }}>
+              <label className="il">Riddle / Question Text</label>
+              <textarea className="if" placeholder="Type the riddle or question..." value={q.questionText} onChange={e => upd(i, { questionText: e.target.value })} />
+            </div>
+          )}
+          <div className="ig" style={{ marginBottom: 0 }}>
+            <label className="il">Correct Answer {i === 5 && <span style={{ color: "var(--warn)", marginLeft: ".3rem", fontSize: ".65rem" }}>(single word → jumbled letters shown)</span>}</label>
+            <input className="if" placeholder="Answer (case-insensitive)" value={q.answer} onChange={e => upd(i, { answer: e.target.value })} />
+          </div>
+        </div>
+      ))}
+      <div className="brow">
+        <button className="btn sec" onClick={onCancel}>Cancel</button>
+        <button className="btn" onClick={save}>Save Question Set ✓</button>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════
+// ADMIN DASHBOARD
+// ═══════════════════════════════════════════════════
+function Admin({ onLogout }) {
+  const [tab, setTab] = useState("teams");
+  const [teams, setTeams] = useState(getTeams());
+  const [sets, setSets] = useState(getSets());
+  const [gameState, setGameState] = useState(getGameState());
+  const [building, setBuild] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [confirm, setConfirm] = useState(null);
+
+  const refresh = useCallback(() => {
+    setTeams(getTeams());
+    setSets(getSets());
+    setGameState(getGameState());
+  }, []);
 
   useEffect(() => {
-    qStartRef.current = Date.now();
-    setAns(""); setResult(null); setValidErr("");
-    setTimeout(() => inputRef.current?.focus(), 100);
-  }, [team.current_question_number]);
+    const id = setInterval(refresh, 2000);
+    return () => clearInterval(id);
+  }, [refresh]);
 
-  const handleInput = (e) => {
-    const v = e.target.value.replace(/\s/g, "").toUpperCase().slice(0, 3);
-    setAns(v); setValidErr("");
+  useEffect(() => {
+    const handler = (e) => {
+      if (e.key === "th_teams") setTeams(e.newValue ? JSON.parse(e.newValue) : []);
+      if (e.key === "th_game") setGameState(e.newValue ? JSON.parse(e.newValue) : { started: false, globalStartTime: null });
+    };
+    window.addEventListener("storage", handler);
+    return () => window.removeEventListener("storage", handler);
+  }, []);
+
+  const saveSet = (s) => {
+    const exists = sets.find(x => x.id === s.id);
+    const next = exists ? sets.map(x => x.id === s.id ? s : x) : [...sets, s];
+    saveSets(next); setSets(next); setBuild(false); setEditing(null);
+  };
+  const deleteSet = (id) => { const next = sets.filter(s => s.id !== id); saveSets(next); setSets(next); setConfirm(null); };
+  const assignSet = (teamName, setId) => {
+    const ts = getTeams();
+    const t = ts.find(t => t.name === teamName);
+    if (t?.setLocked) return;
+    const updated = ts.map(t => t.name === teamName ? { ...t, assignedSet: setId } : t);
+    saveTeams(updated); setTeams(updated);
+  };
+  const toggleLock = (teamName) => {
+    const ts = getTeams().map(t => t.name === teamName ? { ...t, setLocked: !t.setLocked } : t);
+    saveTeams(ts); setTeams(ts);
+  };
+  const resetTeam = (name) => {
+    const ts = getTeams().map(t => t.name === name ? {
+      ...t, score: 0, currentQuestionIndex: 0, startTime: null, endTime: null,
+      triesForQ6: 0, bonusForQ6: INITIAL_BONUS, completed: false, setLocked: false
+    } : t);
+    saveTeams(ts); setTeams(ts); setConfirm(null);
+  };
+  const toggleDisq = (name) => {
+    const ts = getTeams().map(t => t.name === name ? { ...t, disqualified: !t.disqualified } : t);
+    saveTeams(ts); setTeams(ts);
+  };
+  const startGame = () => {
+    const gs = { started: true, globalStartTime: Date.now() };
+    saveGameState(gs); setGameState(gs); setConfirm(null);
+  };
+  const resetCompetition = () => {
+    const gs = { started: false, globalStartTime: null };
+    saveGameState(gs); setGameState(gs);
+    const ts = getTeams().map(t => ({
+      ...t, score: 0, currentQuestionIndex: 0, startTime: null, endTime: null,
+      triesForQ6: 0, bonusForQ6: INITIAL_BONUS, completed: false
+    }));
+    saveTeams(ts); setTeams(ts); setConfirm(null);
   };
 
-  const submit = async () => {
-    if (busy || result?.correct) return;
-    const { valid, value, error } = validateAnswer(ans);
-    if (!valid) { setValidErr(error); setShake(true); setTimeout(() => setShake(false), 500); return; }
-
-    const correct = value === question.answer;
-    if (!correct) {
-      setResult({ correct: false });
-      setShake(true);
-      setTimeout(() => { setShake(false); setResult(null); }, 800);
-      return;
+  const sortedTeams = [...teams].sort((a, b) => {
+    if (a.completed && b.completed) {
+      const gs = gameState.globalStartTime;
+      return (a.endTime - gs) - (b.endTime - gs);
     }
+    if (a.completed) return -1;
+    if (b.completed) return 1;
+    return b.score - a.score;
+  });
 
-    setBusy(true);
-    const duration = Math.floor((Date.now() - qStartRef.current) / 1000);
-    const base = question.points;
-    const bonus = duration <= BONUS_THRESHOLD_SECONDS ? BONUS_POINTS : 0;
-    const awarded = base + bonus;
-    setResult({ correct: true, base, bonus, awarded, newTotal: team.total_points_accumulated + awarded });
-    await onAnswer(question, duration, base, bonus);
-    setTimeout(() => { setResult(null); setBusy(false); }, 2200);
+  const completed = teams.filter(t => t.completed && !t.disqualified).sort((a, b) => {
+    const gs = gameState.globalStartTime;
+    return (a.endTime - (gs || a.startTime)) - (b.endTime - (gs || b.startTime));
+  });
+  const active = teams.filter(t => !t.completed && !t.disqualified && gameState.started);
+  const disqd = teams.filter(t => t.disqualified);
+
+  const getTeamStatus = (t) => {
+    if (t.disqualified) return { label: "Disqualified", cls: "err" };
+    if (t.completed) return { label: "Completed ✓", cls: "ok" };
+    if (gameState.started) return { label: `Q${(t.currentQuestionIndex || 0) + 1}/6 Running`, cls: "warn" };
+    return { label: "Not Started", cls: "dim" };
   };
+
+  return (
+    <div className="page top">
+      <div style={{ width: "100%", maxWidth: "1150px", padding: "2rem 1rem" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem", flexWrap: "wrap", gap: ".8rem" }}>
+          <h1 className="h1">Admin Dashboard</h1>
+          <div style={{ display: "flex", gap: ".5rem", alignItems: "center" }}>
+            <span className="bdg ok"><span className="t-dot" style={{ width: 6, height: 6 }} />Live</span>
+            <button className="btn sec sm" onClick={refresh}>↻ Refresh</button>
+            <button className="btn danger sm" onClick={onLogout}>Logout</button>
+          </div>
+        </div>
+
+        {/* Global Control Bar */}
+        <div className={`ctrl-bar${gameState.started ? " running" : ""}`}>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: "1rem", marginBottom: ".22rem" }}>
+              {gameState.started ? "🟢 Competition Running" : "⏸ Competition Not Started"}
+            </div>
+            {gameState.started && gameState.globalStartTime
+              ? <div style={{ fontSize: ".8rem", color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace" }}>
+                  Global Start: {new Date(gameState.globalStartTime).toLocaleTimeString()}
+                </div>
+              : <div style={{ fontSize: ".8rem", color: "var(--txt3)" }}>Click "Start Game" to begin all timers simultaneously</div>
+            }
+          </div>
+          <div style={{ display: "flex", gap: ".6rem", flexWrap: "wrap", alignItems: "center" }}>
+            {!gameState.started
+              ? <button className="btn start-game sm" onClick={() => setConfirm({ type: "startgame" })}>🚀 Start Game</button>
+              : <>
+                  <span className="bdg ok" style={{ fontSize: ".82rem" }}>▶ Active</span>
+                  <button className="btn danger sm" onClick={() => setConfirm({ type: "resetcomp" })}>Reset Competition</button>
+                </>
+            }
+          </div>
+        </div>
+
+        {/* Stats */}
+        <div className="sgrid" style={{ gridTemplateColumns: "repeat(5,1fr)" }}>
+          {[
+            ["Total Teams", teams.length, "var(--acc2)"],
+            ["Running", active.length, "var(--warn)"],
+            ["Completed", completed.length, "var(--ok)"],
+            ["Sets", sets.length, "var(--vio)"],
+            ["Disqualified", disqd.length, "var(--err)"],
+          ].map(([l, v, c]) => (
+            <div key={l} className="sc">
+              <div className="sc-v"><AnimCounter value={v} color={c} /></div>
+              <div className="sc-l">{l}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Tabs */}
+        <div className="tabs">
+          {[["teams", "👥 Teams"], ["sets", "🧩 Sets"], ["leaderboard", "🏆 Leaderboard"]].map(([k, l]) => (
+            <div key={k} className={`tab${tab === k ? " act" : ""}`} onClick={() => setTab(k)}>{l}</div>
+          ))}
+        </div>
+
+        {/* TEAMS TAB */}
+        {tab === "teams" && (
+          <div className="card xl" style={{ padding: "1.5rem", overflowX: "auto" }}>
+            <div className="sec">All Registered Teams ({teams.length}) — Real-time · Auto-sorted</div>
+            {teams.length === 0
+              ? <p style={{ color: "var(--txt3)", textAlign: "center", padding: "2.5rem" }}>No teams registered yet.</p>
+              : (
+                <table className="tbl">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Team</th>
+                      <th>Password</th>
+                      <th>Assigned Set</th>
+                      <th style={{ textAlign: "center" }}>Lock</th>
+                      <th style={{ textAlign: "right" }}>Score</th>
+                      <th>Elapsed / Final</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedTeams.map((t, idx) => {
+                      const status = getTeamStatus(t);
+                      return (
+                        <tr key={t.name} className={t.completed ? "done" : gameState.started ? "running" : ""}>
+                          <td><span className="mono" style={{ color: "var(--txt3)", fontSize: ".78rem" }}>{idx + 1}</span></td>
+                          <td><strong>{t.name}</strong></td>
+                          <td>
+                            <span className="pw-blur" title="Hover to reveal">
+                              {t.plainPassword || "hidden"}
+                            </span>
+                          </td>
+                          <td>
+                            {t.setLocked
+                              ? <span style={{ fontSize: ".82rem", color: "var(--ok)" }}>{sets.find(s => s.id === t.assignedSet)?.title || "—"}</span>
+                              : (
+                                <select className="if" style={{ padding: ".3rem .5rem", fontSize: ".76rem", width: "150px" }}
+                                  value={t.assignedSet || ""} onChange={e => assignSet(t.name, e.target.value)}>
+                                  <option value="">— Assign Set —</option>
+                                  {sets.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
+                                </select>
+                              )}
+                          </td>
+                          <td style={{ textAlign: "center" }}>
+                            <div
+                              className={`lock-icon ${t.setLocked ? "locked" : "unlocked"}`}
+                              title={t.setLocked ? "Locked (click to unlock)" : t.assignedSet ? "Unlocked (click to lock)" : "Assign a set first"}
+                              onClick={() => t.assignedSet && toggleLock(t.name)}
+                              style={{ cursor: t.assignedSet ? "pointer" : "not-allowed", opacity: t.assignedSet ? 1 : .4, margin: "0 auto" }}
+                            >
+                              {t.setLocked ? "🔒" : "🔓"}
+                            </div>
+                          </td>
+                          <td style={{ textAlign: "right" }}>
+                            <AnimCounter value={t.score || 0} color="var(--acc2)" />
+                          </td>
+                          <td>
+                            <LiveElapsedCell team={t} globalStartTime={gameState.globalStartTime} />
+                          </td>
+                          <td><span className={`bdg ${status.cls}`}>{status.label}</span></td>
+                          <td>
+                            <button className="aa edit" onClick={() => setConfirm({ type: "reset", name: t.name })}>Reset</button>
+                            <button className="aa del" onClick={() => toggleDisq(t.name)}>{t.disqualified ? "Un-Disq" : "Disqualify"}</button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+          </div>
+        )}
+
+        {/* SETS TAB */}
+        {tab === "sets" && (
+          <div className="card xl" style={{ padding: "1.5rem" }}>
+            {building || editing
+              ? (
+                <>
+                  <div className="sec" style={{ marginBottom: "1rem" }}>{editing ? "Edit Set" : "New Question Set"}</div>
+                  <SetBuilder existing={editing} onSave={saveSet} onCancel={() => { setBuild(false); setEditing(null); }} />
+                </>
+              ) : (
+                <>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: ".9rem" }}>
+                    <div className="sec" style={{ marginBottom: 0 }}>Question Sets ({sets.length})</div>
+                    <button className="btn sm" onClick={() => setBuild(true)}>+ New Set</button>
+                  </div>
+                  {sets.length === 0
+                    ? (
+                      <div style={{ textAlign: "center", padding: "3rem", color: "var(--txt3)" }}>
+                        <div style={{ fontSize: "2.5rem", marginBottom: ".6rem" }}>🧩</div>
+                        <p>No sets yet. Create one to get started.</p>
+                        <button className="btn" style={{ marginTop: ".9rem", maxWidth: "200px" }} onClick={() => setBuild(true)}>Create First Set</button>
+                      </div>
+                    ) : (
+                      <table className="tbl">
+                        <thead><tr><th>Title</th><th>Questions</th><th>Used By</th><th>Actions</th></tr></thead>
+                        <tbody>
+                          {sets.map(s => {
+                            const used = teams.filter(t => t.assignedSet === s.id).map(t => t.name).join(", ");
+                            return (
+                              <tr key={s.id}>
+                                <td><strong>{s.title}</strong></td>
+                                <td><span className="bdg acc">{s.questions?.length || 0} questions</span></td>
+                                <td style={{ color: used ? "var(--txt)" : "var(--txt3)", fontSize: ".83rem" }}>{used || "—"}</td>
+                                <td>
+                                  <button className="aa edit" onClick={() => setEditing(s)}>Edit</button>
+                                  <button className="aa del" onClick={() => setConfirm({ type: "delset", id: s.id, title: s.title })}>Delete</button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    )}
+                </>
+              )}
+          </div>
+        )}
+
+        {/* LEADERBOARD TAB */}
+        {tab === "leaderboard" && (
+          <div className="card lg" style={{ padding: "1.5rem" }}>
+            <div className="sec">Completion Leaderboard — Ranked by Time</div>
+            {completed.length === 0
+              ? <p style={{ color: "var(--txt3)", textAlign: "center", padding: "2rem" }}>No completions yet.</p>
+              : (
+                <table className="tbl" style={{ marginBottom: "1.5rem" }}>
+                  <thead><tr>
+                    <th style={{ textAlign: "center" }}>Rank</th>
+                    <th>Team</th>
+                    <th style={{ textAlign: "right" }}>Score</th>
+                    <th style={{ textAlign: "right" }}>Time</th>
+                  </tr></thead>
+                  <tbody>
+                    {completed.map((t, i) => {
+                      const r = i + 1;
+                      const elapsed = t.endTime - (gameState.globalStartTime || t.startTime);
+                      return (
+                        <tr key={t.name} className="done">
+                          <td style={{ textAlign: "center" }}><div className={`rb ${r <= 3 ? `r${r}` : "rn"}`}>{r <= 3 ? ["🥇", "🥈", "🥉"][r - 1] : r}</div></td>
+                          <td><strong>{t.name}</strong></td>
+                          <td style={{ textAlign: "right" }}><AnimCounter value={t.score} color="var(--acc2)" /></td>
+                          <td style={{ textAlign: "right", color: "var(--ok)", fontFamily: "'JetBrains Mono',monospace", fontSize: ".84rem" }}>{fmtShort(elapsed)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            {active.length > 0 && (
+              <>
+                <div className="sec">In Progress</div>
+                <table className="tbl">
+                  <thead><tr><th>Team</th><th style={{ textAlign: "right" }}>Score</th><th>Progress</th><th>Elapsed</th></tr></thead>
+                  <tbody>
+                    {[...active].sort((a, b) => b.score - a.score).map(t => (
+                      <tr key={t.name}>
+                        <td><strong>{t.name}</strong></td>
+                        <td style={{ textAlign: "right" }}><AnimCounter value={t.score} color="var(--acc2)" /></td>
+                        <td><span className="bdg warn">Q{(t.currentQuestionIndex || 0) + 1} / 6</span></td>
+                        <td><LiveElapsedCell team={t} globalStartTime={gameState.globalStartTime} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* CONFIRM MODAL */}
+      {confirm && (
+        <div className="moverlay" onClick={() => setConfirm(null)}>
+          <div className="mbox" onClick={e => e.stopPropagation()}>
+            <div className="mtitle">
+              {confirm.type === "startgame" ? "🚀 Start Competition?" : "Confirm Action"}
+            </div>
+            <p className="mbody">
+              {confirm.type === "reset" && <>Reset team <strong>{confirm.name}</strong>? All progress will be lost.</>}
+              {confirm.type === "delset" && <>Delete set <strong>{confirm.title}</strong>? This cannot be undone.</>}
+              {confirm.type === "startgame" && <>This will start the game for <strong>all teams simultaneously</strong>. All timers will begin from this moment. This cannot be easily reversed.</>}
+              {confirm.type === "resetcomp" && <>This will <strong>reset the entire competition</strong> — all scores, progress, and timers will be wiped. Are you sure?</>}
+            </p>
+            <div className="brow">
+              <button className="btn sec" onClick={() => setConfirm(null)}>Cancel</button>
+              <button className={`btn ${confirm.type === "startgame" ? "start-game ok-btn" : "danger"}`} onClick={() => {
+                if (confirm.type === "reset") resetTeam(confirm.name);
+                if (confirm.type === "delset") deleteSet(confirm.id);
+                if (confirm.type === "startgame") startGame();
+                if (confirm.type === "resetcomp") resetCompetition();
+              }}>
+                {confirm.type === "startgame" ? "🚀 Launch!" : "Confirm"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════
+// WAITING SCREEN
+// ═══════════════════════════════════════════════════
+function WaitingScreen({ team }) {
+  const [dotCount, setDotCount] = useState(1);
+  useEffect(() => {
+    const id = setInterval(() => setDotCount(d => d >= 3 ? 1 : d + 1), 500);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="page">
+      <div className="card" style={{ textAlign: "center" }}>
+        <div className="wait-screen">
+          <div className="wait-orbit" />
+          <div className="wait-text wait-pulse">
+            Waiting for Admin to Start{".".repeat(dotCount)}
+          </div>
+          <div className="wait-sub">The competition will begin soon. All timers will start simultaneously.</div>
+          <div style={{ marginTop: "1.5rem", display: "flex", gap: ".5rem", justifyContent: "center", flexWrap: "wrap" }}>
+            <span className="bdg acc">{team.name}</span>
+            {team.assignedSet
+              ? <span className="bdg ok">Set Assigned ✓</span>
+              : <span className="bdg warn">Waiting for Set Assignment</span>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════
+// JUMBLED LETTERS
+// ═══════════════════════════════════════════════════
+function JumbledLetters({ word }) {
+  const [shuffled] = useState(() => shuffle(word.trim().split("")));
+  return (
+    <div>
+      <div style={{ textAlign: "center", fontSize: ".68rem", color: "var(--txt3)", letterSpacing: "1.5px", textTransform: "uppercase", marginBottom: ".4rem" }}>
+        🔀 Jumbled Letters — Decode the Answer
+      </div>
+      <div className="jumble-container">
+        {shuffled.map((letter, i) => (
+          <div key={i} className="letter-block">{letter}</div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════
+// GAME PAGE (Q1–Q5)
+// ═══════════════════════════════════════════════════
+function Game({ team, onAnswer, gameState }) {
+  const sets = getSets();
+  const set = sets.find(s => s.id === team.assignedSet);
+  const qi = team.currentQuestionIndex;
+  const question = set?.questions?.[qi];
+
+  const [ans, setAns] = useState("");
+  const [feedback, setFeedback] = useState(null);
+  const [imgZoom, setImgZoom] = useState(false);
+  const [shake, setShake] = useState(false);
+
+  useEffect(() => { setAns(""); setFeedback(null); }, [qi]);
+
+  if (!set || !question) return (
+    <div className="page">
+      <div className="card" style={{ textAlign: "center" }}>
+        <div style={{ fontSize: "2rem", marginBottom: ".4rem" }}>⏳</div>
+        <h2 className="h2">Waiting for Question Set</h2>
+        <p style={{ color: "var(--txt2)", marginTop: ".4rem" }}>The admin needs to assign a question set to your team before you can play.</p>
+      </div>
+    </div>
+  );
+
+  const submit = () => {
+    if (!ans.trim()) return;
+    const correct = normalize(ans) === normalize(question.answer);
+    if (correct) {
+      setFeedback({ type: "ok", msg: `✓ Correct! +${BASE_SCORE_PER_Q} points` });
+      setTimeout(() => onAnswer(qi, BASE_SCORE_PER_Q), 1300);
+    } else {
+      setFeedback({ type: "bad", msg: "✗ Incorrect — look carefully and try again!" });
+      setShake(true);
+      setTimeout(() => setShake(false), 500);
+    }
+  };
+
+  const pct = Math.round((qi / 6) * 100);
+  const startTime = gameState.globalStartTime;
+
+  return (
+    <div className="page">
+      {imgZoom && question.imageData && (
+        <div className="img-modal" onClick={() => setImgZoom(false)}>
+          <img src={question.imageData} alt="clue zoomed" />
+        </div>
+      )}
+      <div className={`card md${feedback?.type === "ok" ? " ok" : feedback?.type === "bad" ? " bad" : ""}`}>
+        <Timer startTime={startTime} />
+        <div className="prog">
+          <div className="prog-info">
+            <span>Question {qi + 1} of 6</span>
+            <span>Score: <AnimCounter value={team.score} color="var(--acc2)" /></span>
+          </div>
+          <div className="prog-track"><div className="prog-fill" style={{ width: `${pct}%` }} /></div>
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: ".75rem" }}>
+          <span className="bdg acc">Q{qi + 1} / Image Clue</span>
+          <span className="bdg ok">+{BASE_SCORE_PER_Q} pts</span>
+        </div>
+        <p style={{ color: "var(--txt2)", fontSize: ".83rem", textAlign: "center", marginBottom: ".25rem" }}>
+          Analyze the image carefully and enter the answer below
+        </p>
+        {question.imageData && (
+          <img src={question.imageData} className="q-img" alt="clue" onClick={() => setImgZoom(true)} title="Click to zoom" />
+        )}
+        {feedback && <div className={`fb ${feedback.type}`}>{feedback.msg}</div>}
+        <div className="ig" style={{ marginBottom: ".85rem" }}>
+          <label className="il">Your Answer</label>
+          <input className={`if big${shake ? " shk" : ""}`} placeholder="Type your answer"
+            value={ans} onChange={e => { setAns(e.target.value); setFeedback(null); }}
+            onKeyDown={e => e.key === "Enter" && submit()} autoFocus />
+        </div>
+        <button className="btn" onClick={submit}>Submit Answer</button>
+        <p style={{ textAlign: "center", fontSize: ".7rem", color: "var(--txt3)", marginTop: ".65rem" }}>
+          Case-insensitive · Unlimited attempts · Click image to zoom
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════
+// FINAL CHALLENGE (Q6)
+// ═══════════════════════════════════════════════════
+function FinalChallenge({ team, onFinalAnswer, gameState }) {
+  const sets = getSets();
+  const set = sets.find(s => s.id === team.assignedSet);
+  const question = set?.questions?.[5];
+
+  const [ans, setAns] = useState("");
+  const [feedback, setFeedback] = useState(null);
+  const [shake, setShake] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const tries = team.triesForQ6 || 0;
+  const bonus = team.bonusForQ6 ?? INITIAL_BONUS;
 
   if (!question) return null;
 
-  const { ms } = useMasterTimer(team);
-  // per-question elapsed (since question loaded, approximate)
-  const qElapsed = Math.floor((Date.now() - qStartRef.current) / 1000);
-  const bonusTimeLeft = Math.max(0, BONUS_THRESHOLD_SECONDS - qElapsed);
-  const hasBonusChance = bonusTimeLeft > 0;
+  const isSingleWord = question.answer && question.answer.trim().split(/\s+/).length === 1 && question.answer.trim().length <= 16;
 
-  return (
-    <div className="page">
-      <div className="card md">
-        <TimerBar team={team} />
+  const attemptSubmit = () => { if (!ans.trim()) return; setConfirm(true); };
 
-        <div className="prog-track">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className={`prog-step${i < qIdx ? " done" : i === qIdx ? " active" : ""}`} />
-          ))}
-        </div>
-
-        <div className="q-header">
-          <span className="q-badge q-num">QUESTION {question.id} / 5</span>
-          <span className="q-badge q-pts">+{question.points} BASE PTS</span>
-          {hasBonusChance && (
-            <span className="q-badge q-bonus-hint">⚡ +{BONUS_POINTS} BONUS if &lt;7min</span>
-          )}
-        </div>
-
-        <div className="stats-row">
-          <div className="stat-mini">
-            <div className="sm-val">{team.total_points_accumulated}</div>
-            <div className="sm-lbl">Points</div>
-          </div>
-          <div className="stat-mini">
-            <div className="sm-val">{fmtElapsed(ms)}</div>
-            <div className="sm-lbl">Elapsed</div>
-          </div>
-          {team.per_question_data.length > 0 && (
-            <div className="stat-mini">
-              <div className="sm-val" style={{ color: "var(--gold)", fontSize: ".85rem", letterSpacing: "2px" }}>
-                {team.per_question_data.map(q => q.letter_fragment).join("")}
-              </div>
-              <div className="sm-lbl">Fragments</div>
-            </div>
-          )}
-        </div>
-
-        <p className="question-text">{question.text}</p>
-
-        {result?.correct && (
-          <div className="result-panel correct">
-            <div className="result-head ok">✓ CORRECT ANSWER!</div>
-            <div className="pts-row">
-              <span style={{ color: "var(--dim)" }}>Base Points</span>
-              <span className="pts-val base">+{result.base}</span>
-            </div>
-            {result.bonus > 0 && (
-              <div className="pts-row">
-                <span style={{ color: "var(--dim)" }}>⚡ Speed Bonus (&lt;7 min)</span>
-                <span className="pts-val bonus">+{result.bonus}</span>
-              </div>
-            )}
-            <div className="pts-row total">
-              <span>Total Points So Far</span>
-              <span className="pts-val total-v">{result.newTotal}</span>
-            </div>
-          </div>
-        )}
-        {result && !result.correct && (
-          <div className="result-panel incorrect">
-            <div className="result-head er">✗ INCORRECT — Try again</div>
-          </div>
-        )}
-
-        {validErr && <p className="emsg" style={{ textAlign: "center", marginBottom: ".75rem" }}>{validErr}</p>}
-
-        <div className="ig" style={{ marginBottom: "1rem" }}>
-          <input ref={inputRef}
-            className={`if ans${shake ? " shake" : ""}${result && !result.correct ? " err" : ""}`}
-            placeholder="2 or 3 letters only"
-            value={ans}
-            onChange={handleInput}
-            onKeyDown={e => e.key === "Enter" && submit()}
-            disabled={result?.correct}
-            maxLength={3}
-          />
-        </div>
-        <button className="btn" onClick={submit} disabled={busy || result?.correct}>
-          {busy ? "CHECKING..." : "SUBMIT ANSWER"}
-        </button>
-        <p style={{ textAlign: "center", fontSize: ".72rem", color: "var(--dim)", marginTop: ".75rem", letterSpacing: ".5px" }}>
-          Answer must be 2–3 letters · No spaces · Case-insensitive
-        </p>
-      </div>
-    </div>
-  );
-}
-
-// ═══════════════════════════════════════════════════════
-// FINAL CHALLENGE
-// ═══════════════════════════════════════════════════════
-function FinalChallenge({ team, onFinalSubmit }) {
-  const qSet = QUESTION_SETS.find(s => s.id === team.assigned_question_set_id);
-  const frags = team.per_question_data.map(q => q.letter_fragment);
-  const shuffledRef = useRef(shuffle(frags));
-  const [ans, setAns] = useState("");
-  const [validErr, setValidErr] = useState("");
-  const [shake, setShake] = useState(false);
-  const [result, setResult] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const startRef = useRef(Date.now());
-
-  const submit = async () => {
-    if (busy || result?.correct) return;
-    const cleaned = ans.trim().toUpperCase();
-    if (!cleaned) { setValidErr("Please enter the mystery word."); return; }
-    const correct = cleaned === qSet.finalWord;
-    if (!correct) {
-      setResult({ correct: false });
+  const confirmSubmit = () => {
+    setConfirm(false); setBusy(true);
+    const correct = normalize(ans) === normalize(question.answer);
+    if (correct) {
+      setFeedback({ type: "ok", msg: `🎉 Correct! +${BASE_SCORE_PER_Q} base +${bonus} bonus = +${BASE_SCORE_PER_Q + bonus} total!` });
+      setTimeout(() => onFinalAnswer(BASE_SCORE_PER_Q, bonus), 1800);
+    } else {
+      const newTries = tries + 1;
+      const newBonus = BONUS_STEPS[Math.min(newTries, BONUS_STEPS.length - 1)];
+      setFeedback({ type: "bad", msg: newBonus > 0 ? `✗ Incorrect! Bonus reduced to ${newBonus} pts.` : `✗ Incorrect! Bonus is 0 pts. Base points still apply!` });
       setShake(true);
-      setTimeout(() => { setShake(false); setResult(null); }, 800);
-      return;
+      setTimeout(() => setShake(false), 500);
+      onFinalAnswer(0, 0, true, newTries, newBonus);
+      setBusy(false);
     }
-    setBusy(true);
-    const duration = Math.floor((Date.now() - startRef.current) / 1000);
-    const bonus = duration <= BONUS_THRESHOLD_SECONDS ? FINAL_BONUS_POINTS : 0;
-    setResult({ correct: true, base: FINAL_BASE_POINTS, bonus, total: FINAL_BASE_POINTS + bonus });
-    await onFinalSubmit(duration, FINAL_BASE_POINTS, bonus);
   };
 
+  const startTime = gameState.globalStartTime;
+
   return (
-    <div className="page">
-      <div className="card md">
-        <TimerBar team={team} />
-        <div style={{ textAlign: "center", marginBottom: ".4rem", fontSize: "2.4rem" }}>🔮</div>
-        <h1 className="final-title">FINAL MYSTERY CHALLENGE</h1>
-        <p className="pg-sub" style={{ marginBottom: "1.1rem" }}>
-          Rearrange the fragments to reveal the hidden word
-        </p>
-
-        <div style={{ textAlign: "center", fontSize: ".72rem", color: "var(--dim)", letterSpacing: "1.5px", marginBottom: ".5rem" }}>
-          SHUFFLED FRAGMENTS — COMBINE IN CORRECT ORDER
-        </div>
-        <div className="frag-blocks">
-          {shuffledRef.current.map((f, i) => (
-            <div key={i} className="frag-block">{f}</div>
-          ))}
-        </div>
-
-        {result?.correct && (
-          <div className="result-panel correct" style={{ marginBottom: "1rem" }}>
-            <div className="result-head ok">✓ MYSTERY SOLVED!</div>
-            <div className="pts-row"><span style={{ color: "var(--dim)" }}>Final Base Points</span><span className="pts-val base">+{result.base}</span></div>
-            {result.bonus > 0 && <div className="pts-row"><span style={{ color: "var(--dim)" }}>⚡ Speed Bonus</span><span className="pts-val bonus">+{result.bonus}</span></div>}
-            <div className="pts-row total"><span>Grand Total</span><span className="pts-val total-v">{team.total_points_accumulated + result.base + result.bonus}</span></div>
+    <>
+      {confirm && (
+        <div className="moverlay" onClick={() => setConfirm(false)}>
+          <div className="mbox" onClick={e => e.stopPropagation()}>
+            <div className="mtitle">⚠ Confirm Submission</div>
+            <p className="mbody">
+              Submitting: <strong style={{ color: "var(--acc2)" }}>"{ans.trim()}"</strong>
+              <br /><br />Current bonus: <strong style={{ color: "var(--gold)" }}>{bonus} pts</strong>. Wrong answer reduces it.
+            </p>
+            <div className="brow">
+              <button className="btn sec" onClick={() => setConfirm(false)}>← Go Back</button>
+              <button className="btn gold" onClick={confirmSubmit}>Confirm Submit ✓</button>
+            </div>
           </div>
-        )}
-        {result && !result.correct && (
-          <div className="result-panel incorrect"><div className="result-head er">✗ Wrong combination. Try rearranging the fragments.</div></div>
-        )}
-
-        {validErr && <p className="emsg" style={{ textAlign: "center", marginBottom: ".75rem" }}>{validErr}</p>}
-
-        <div className="ig" style={{ marginBottom: "1rem" }}>
-          <input
-            className={`if ans${shake ? " shake" : ""}${result && !result.correct ? " err" : ""}`}
-            placeholder="Type the mystery word..."
-            value={ans}
-            onChange={e => { setAns(e.target.value.toUpperCase()); setValidErr(""); }}
-            onKeyDown={e => e.key === "Enter" && submit()}
-            disabled={result?.correct}
-            style={{ letterSpacing: "4px" }}
-          />
         </div>
-        <button className="btn gold-btn" onClick={submit} disabled={busy || result?.correct}>
-          {busy ? "VERIFYING..." : "REVEAL THE MYSTERY WORD"}
-        </button>
-        <p style={{ textAlign: "center", fontSize: ".72rem", color: "var(--dim)", marginTop: ".75rem" }}>
-          Bonus: +{FINAL_BONUS_POINTS} pts if solved within 7 minutes of this page loading
-        </p>
+      )}
+      <div className="page">
+        <div className={`card md gold${feedback?.type === "ok" ? " ok" : feedback?.type === "bad" ? " bad" : ""}`}>
+          <Timer startTime={startTime} />
+          <div className="prog">
+            <div className="prog-info">
+              <span>Question 6 of 6 — <strong style={{ color: "var(--gold)" }}>Final Challenge</strong></span>
+              <span>Score: <AnimCounter value={team.score} color="var(--acc2)" /></span>
+            </div>
+            <div className="prog-track"><div className="prog-fill" style={{ width: "92%" }} /></div>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: ".75rem" }}>
+            <span className="bdg gold">🔮 Final Riddle</span>
+            <span className="bdg warn">Attempt #{tries + 1}</span>
+          </div>
+
+          <div style={{ textAlign: "center", marginBottom: ".35rem" }}>
+            <span style={{ fontSize: ".7rem", color: "var(--txt3)", letterSpacing: "1px", textTransform: "uppercase" }}>Bonus Points Remaining</span>
+          </div>
+          <div className="bonus-row">
+            {BONUS_STEPS.filter(b => b > 0).map(b => (
+              <div key={b} className={`bd ${bonus >= b ? "on" : "off"}`}>{b}</div>
+            ))}
+          </div>
+
+          {question.questionText && (
+            <div style={{ background: "rgba(255,255,255,.03)", border: "1px solid var(--bdr2)", borderRadius: "12px", padding: "1.15rem", margin: ".75rem 0", fontSize: "1.05rem", lineHeight: "1.75", color: "var(--txt)", textAlign: "center" }}>
+              {question.questionText}
+            </div>
+          )}
+
+          {isSingleWord && <JumbledLetters word={question.answer} />}
+
+          {feedback && <div className={`fb ${feedback.type}`}>{feedback.msg}</div>}
+          <div className="ig" style={{ marginBottom: ".85rem" }}>
+            <label className="il">Your Final Answer</label>
+            <input className={`if big${shake ? " shk" : ""}`} placeholder="Enter the final answer"
+              value={ans} onChange={e => { setAns(e.target.value); if (feedback?.type === "bad") setFeedback(null); }}
+              onKeyDown={e => e.key === "Enter" && attemptSubmit()} disabled={busy} autoFocus />
+          </div>
+          <button className="btn gold" onClick={attemptSubmit} disabled={busy || !ans.trim()}>🔮 Submit Final Answer</button>
+          <p style={{ textAlign: "center", fontSize: ".72rem", color: "var(--txt3)", marginTop: ".65rem" }}>
+            Wrong answers reduce your bonus · Base points always awarded on correct
+          </p>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
-// ═══════════════════════════════════════════════════════
-// COMPLETE PAGE
-// ═══════════════════════════════════════════════════════
-function Complete({ team }) {
-  const colors = ["#ff6b6b", "#ffd700", "#00ff88", "#00c8ff", "#aa88ff", "#ff88aa"];
-  const totalBase = team.per_question_data.reduce((s, q) => s + q.base_points, 0);
-  const totalBonus = team.per_question_data.reduce((s, q) => s + q.bonus_points, 0);
-  const totalMs = Date.now() - team.session_start_timestamp;
+// ═══════════════════════════════════════════════════
+// RESULTS
+// ═══════════════════════════════════════════════════
+function Results({ team, gameState }) {
+  const teams = getTeams();
+  const gs = gameState.globalStartTime;
+  const allDone = teams.filter(t => t.completed && !t.disqualified)
+    .sort((a, b) => (a.endTime - (gs || a.startTime)) - (b.endTime - (gs || b.startTime)));
+  const myRank = allDone.findIndex(t => t.name === team.name) + 1;
+  const elapsed = team.endTime - (gs || team.startTime);
+  const colors = ["#7c6fff", "#2affd4", "#f5c842", "#ff4777", "#ff9f43", "#a99dff"];
 
   return (
     <div className="page" style={{ position: "relative" }}>
       {Array.from({ length: 22 }).map((_, i) => (
-        <div key={i} className="confetti" style={{
+        <div key={i} className="cf" style={{
           left: `${Math.random() * 100}%`,
           background: colors[Math.floor(Math.random() * colors.length)],
           animationDuration: `${2.5 + Math.random() * 3}s`,
           animationDelay: `${Math.random() * 2}s`,
-          transform: `rotate(${Math.random() * 360}deg)`,
         }} />
       ))}
-      <div className="card" style={{ textAlign: "center", border: "1px solid rgba(255,200,0,.3)", boxShadow: "0 0 60px rgba(255,200,0,.12)", position: "relative", zIndex: 2 }}>
-        <div style={{ fontSize: "3.5rem", marginBottom: ".3rem" }}>🏆</div>
-        <h1 className="pg-title trophy-glow" style={{ color: "var(--gold)", fontSize: "1.8rem", marginBottom: ".2rem" }}>HUNT COMPLETE!</h1>
-        <p style={{ color: "var(--dim)", marginBottom: "1.5rem" }}>
-          Congratulations, <strong style={{ color: "var(--accent)" }}>{team.team_name}</strong>!
-        </p>
-
-        <div className="score-breakdown">
-          <div className="sbc">
-            <div className="sbc-val" style={{ color: "var(--text)" }}>{totalBase.toLocaleString()}</div>
-            <div className="sbc-lbl">Base Points</div>
-          </div>
-          <div className="sbc">
-            <div className="sbc-val" style={{ color: "var(--ok)" }}>+{totalBonus.toLocaleString()}</div>
-            <div className="sbc-lbl">Bonus Points</div>
-          </div>
-          <div className="sbc" style={{ border: "1px solid rgba(0,200,255,.35)" }}>
-            <div className="sbc-val" style={{ color: "var(--accent)" }}>{team.total_points_accumulated.toLocaleString()}</div>
-            <div className="sbc-lbl">Grand Total</div>
-          </div>
+      <div className="card" style={{ textAlign: "center", zIndex: 2, position: "relative" }}>
+        <div style={{ fontSize: "3.8rem", marginBottom: ".3rem" }}>🏆</div>
+        <h1 className="h1" style={{ color: "var(--gold)" }}>Hunt Complete!</h1>
+        <p className="sub">Congratulations, <strong style={{ color: "var(--acc2)" }}>{team.name}</strong>!</p>
+        <div className="score-hero">{team.score}</div>
+        <p style={{ color: "var(--txt3)", fontSize: ".8rem", marginBottom: "1.5rem" }}>Total Points</p>
+        <div className="sgrid" style={{ gridTemplateColumns: "1fr 1fr 1fr", marginBottom: "1.2rem" }}>
+          <div className="sc"><div className="sc-v mono" style={{ fontSize: "1rem" }}>{fmtHMS(elapsed)}</div><div className="sc-l">Time Taken</div></div>
+          <div className="sc"><div className="sc-v" style={{ color: "var(--gold)" }}>#{myRank}</div><div className="sc-l">Your Rank</div></div>
+          <div className="sc"><div className="sc-v" style={{ color: "var(--ok)" }}>{team.bonusForQ6 ?? INITIAL_BONUS}</div><div className="sc-l">Bonus Earned</div></div>
         </div>
-
-        <div className="sbc" style={{ marginBottom: "1rem" }}>
-          <div className="sbc-val" style={{ color: "var(--warn)", fontSize: "1rem" }}>{fmtReadable(totalMs)}</div>
-          <div className="sbc-lbl">Total Elapsed Time</div>
-        </div>
-
-        <div className="treasure-badge">
-          <div style={{ fontSize: "1.4rem", marginBottom: ".2rem" }}>✨</div>
-          <div className="tb-title">⭐ TREASURE MASTER ⭐</div>
-          <p style={{ fontSize: ".78rem", color: "var(--dim)", marginTop: ".2rem" }}>
-            Mystery Word: <strong style={{ color: "var(--gold)", letterSpacing: "3px" }}>
-              {QUESTION_SETS.find(s => s.id === team.assigned_question_set_id)?.finalWord}
-            </strong>
-          </p>
-        </div>
+        {allDone.length > 0 && (
+          <>
+            <hr className="div" />
+            <div className="sec" style={{ textAlign: "left" }}>🏆 Final Leaderboard</div>
+            <table className="tbl">
+              <thead><tr>
+                <th style={{ textAlign: "center" }}>#</th>
+                <th>Team</th>
+                <th style={{ textAlign: "right" }}>Score</th>
+                <th style={{ textAlign: "right" }}>Time</th>
+              </tr></thead>
+              <tbody>
+                {allDone.map((t, i) => {
+                  const r = i + 1;
+                  const isMe = t.name === team.name;
+                  const te = t.endTime - (gs || t.startTime);
+                  return (
+                    <tr key={t.name} className={isMe ? "done" : ""}>
+                      <td style={{ textAlign: "center" }}><div className={`rb ${r <= 3 ? `r${r}` : "rn"}`}>{r <= 3 ? ["🥇", "🥈", "🥉"][r - 1] : r}</div></td>
+                      <td><strong>{t.name}</strong>{isMe && <span className="bdg acc" style={{ marginLeft: ".4rem", fontSize: ".6rem" }}>You</span>}</td>
+                      <td style={{ textAlign: "right", fontFamily: "'JetBrains Mono',monospace", color: "var(--acc2)" }}>{t.score}</td>
+                      <td style={{ textAlign: "right", color: "var(--ok)", fontFamily: "'JetBrains Mono',monospace", fontSize: ".83rem" }}>{fmtShort(te)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </>
+        )}
       </div>
     </div>
   );
 }
 
-// ═══════════════════════════════════════════════════════
-// PROFILE PAGE
-// ═══════════════════════════════════════════════════════
-function Profile({ team }) {
-  const totalBase = team.per_question_data.reduce((s, q) => s + q.base_points, 0);
-  const totalBonus = team.per_question_data.reduce((s, q) => s + q.bonus_points, 0);
-  const { ms } = useMasterTimer(team);
-  const qsDone = team.per_question_data.length;
+// ═══════════════════════════════════════════════════
+// PROFILE
+// ═══════════════════════════════════════════════════
+function Profile({ team, gameState }) {
+  const [ms, setMs] = useState(0);
+  const st = gameState.globalStartTime;
+  useEffect(() => {
+    if (!st) return;
+    if (team.completed) { setMs(team.endTime - st); return; }
+    const id = setInterval(() => setMs(Date.now() - st), 1000);
+    return () => clearInterval(id);
+  }, [st, team.completed, team.endTime]);
 
   return (
     <div className="page">
       <div className="card md">
-        <div className="avatar">{team.team_name.charAt(0).toUpperCase()}</div>
-        <h2 className="profile-name">{team.team_name}</h2>
-        <p style={{ textAlign: "center", color: "var(--dim)", fontSize: ".82rem", marginBottom: "1.25rem" }}>
-          Registered {new Date(team.registration_time).toLocaleString()}
-        </p>
-
-        <div className="stats-grid">
-          <div className="stat-card"><div className="sc-val">{team.total_points_accumulated.toLocaleString()}</div><div className="sc-lbl">Total Points</div></div>
-          <div className="stat-card"><div className="sc-val" style={{ fontSize: "1rem" }}>{fmtElapsed(ms)}</div><div className="sc-lbl">Elapsed Time</div></div>
-          <div className="stat-card"><div className="sc-val" style={{ color: "var(--ok)" }}>{totalBonus}</div><div className="sc-lbl">Bonus Points</div></div>
-          <div className="stat-card"><div className="sc-val">{qsDone}/{team.completed_status ? 6 : 5}</div><div className="sc-lbl">Questions Done</div></div>
+        <div style={{ textAlign: "center", marginBottom: "1.5rem" }}>
+          <div style={{ width: 72, height: 72, borderRadius: "50%", background: "linear-gradient(135deg,#7c6fff,#2affd4)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1.7rem", margin: "0 auto .95rem", boxShadow: "0 0 30px rgba(124,111,255,.4)" }}>
+            {team.name.charAt(0).toUpperCase()}
+          </div>
+          <h2 className="h2">{team.name}</h2>
+          <p style={{ color: "var(--txt3)", fontSize: ".8rem" }}>Registered {new Date(team.createdAt).toLocaleString()}</p>
         </div>
-
-        {team.per_question_data.length > 0 && (
-          <>
-            <hr className="divider" />
-            <h3 style={{ fontSize: ".75rem", letterSpacing: "2px", color: "var(--dim)", marginBottom: ".75rem", textTransform: "uppercase" }}>Per-Question Breakdown</h3>
-            {team.per_question_data.map(q => (
-              <div key={q.question_number} className="per-q-row">
-                <div style={{ display: "flex", alignItems: "center", gap: ".6rem" }}>
-                  <span style={{ color: "var(--accent)", fontFamily: "Orbitron,monospace", fontSize: ".72rem" }}>Q{q.question_number}</span>
-                  <span className="frag-chip" style={{ fontSize: ".72rem", padding: ".15rem .45rem" }}>{q.letter_fragment}</span>
-                  <span style={{ color: "var(--dim)", fontSize: ".78rem" }}>{fmtReadable(q.duration_seconds * 1000)}</span>
-                </div>
-                <div className="per-q-pts">
-                  <span style={{ color: "var(--dim)", fontSize: ".78rem" }}>{q.base_points} base</span>
-                  {q.bonus_points > 0 && <span style={{ color: "var(--ok)", fontSize: ".78rem" }}>+{q.bonus_points} ⚡</span>}
-                  <span style={{ fontFamily: "Orbitron,monospace", color: "var(--accent)", fontSize: ".78rem" }}>{q.total_points_awarded}</span>
-                </div>
-              </div>
-            ))}
-          </>
-        )}
-
-        {team.letter_fragments?.length > 0 && (
-          <>
-            <hr className="divider" />
-            <h3 style={{ fontSize: ".75rem", letterSpacing: "2px", color: "var(--dim)", marginBottom: ".65rem", textTransform: "uppercase" }}>Collected Fragments</h3>
-            <div className="frags">{team.per_question_data.map((q, i) => <span key={i} className="frag-chip">{q.letter_fragment}</span>)}</div>
-          </>
-        )}
-
-        {team.completed_status && (
-          <div className="treasure-badge" style={{ marginTop: "1.25rem" }}>
-            <div style={{ fontSize: "1.3rem", marginBottom: ".2rem" }}>🏆</div>
-            <div className="tb-title">⭐ TREASURE MASTER ⭐</div>
+        <div className="sgrid">
+          {[
+            ["Score", team.score, "var(--acc2)"],
+            ["Progress", `${team.currentQuestionIndex}/6`, "var(--txt)"],
+            ["Bonus", team.bonusForQ6 ?? INITIAL_BONUS, "var(--gold)"],
+            ["Time", fmtHMS(ms), "var(--ok)"],
+          ].map(([l, v, c]) => (
+            <div key={l} className="sc">
+              <div className="sc-v mono" style={{ color: c, fontSize: "1.05rem" }}>{v}</div>
+              <div className="sc-l">{l}</div>
+            </div>
+          ))}
+        </div>
+        {team.completed && (
+          <div style={{ background: "var(--gold-dim)", border: "1px solid rgba(245,200,66,.28)", borderRadius: "14px", padding: "1rem", textAlign: "center", marginTop: ".5rem" }}>
+            <div style={{ fontSize: "1.4rem", marginBottom: ".2rem" }}>🏆</div>
+            <div style={{ color: "var(--gold)", fontWeight: 700, letterSpacing: "1px" }}>Hunt Completed!</div>
+            <div style={{ color: "var(--txt3)", fontSize: ".8rem", marginTop: ".2rem" }}>Time: {fmtShort(team.endTime - (gameState.globalStartTime || team.startTime))}</div>
           </div>
         )}
       </div>
@@ -968,93 +1347,72 @@ function Profile({ team }) {
   );
 }
 
-// ═══════════════════════════════════════════════════════
-// RULES PAGE
-// ═══════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════
+// RULES
+// ═══════════════════════════════════════════════════
 function Rules({ goTo, team }) {
+  const sections = [
+    {
+      title: "📋 How To Play",
+      rules: [
+        "Each team is assigned a <strong>unique question set</strong> by the admin (6 questions total).",
+        "Questions <strong>1–5 are image-based clues</strong>. Study the image carefully and type your answer.",
+        "Question <strong>6 is the Final Challenge</strong> — a text riddle. If the answer is a single word, jumbled letters are shown as a hint.",
+        "Questions must be answered <strong>in order</strong>. You cannot skip ahead.",
+      ]
+    },
+    {
+      title: "⏱ Scoring & Timing",
+      rules: [
+        "The admin starts the game globally — <strong>all timers begin simultaneously</strong> for fairness.",
+        "Each of the first 5 questions awards <strong>+20 base points</strong> on a correct answer.",
+        "The Final Challenge (Q6) awards <strong>+20 base points</strong> plus a <strong>time-sensitive bonus</strong> up to 30 pts.",
+        "Q6 bonus starts at 30. Each wrong attempt reduces it: <strong>30 → 20 → 10 → 0</strong>.",
+        "Teams are ranked by <strong>total score</strong>, then <strong>time taken</strong> as a tiebreaker.",
+      ]
+    },
+    {
+      title: "🔤 Answer Format",
+      rules: [
+        "Answers are <strong>case-insensitive</strong> — type freely.",
+        "Leading/trailing spaces and punctuation are <strong>automatically ignored</strong>.",
+        "Q1–Q5 allow <strong>unlimited attempts</strong> with no penalty.",
+        "Q6 wrong attempts <strong>reduce the bonus</strong> — think carefully before submitting!",
+      ]
+    },
+    {
+      title: "⚠ Fair Play",
+      rules: [
+        "Do not share answers between teams.",
+        "Do not attempt to manipulate timers — the timer is anchored to the global competition start.",
+        "Admins can disqualify teams for any violations.",
+      ]
+    },
+  ];
+
   return (
-    <div className="page top-align" style={{ justifyContent: "flex-start" }}>
+    <div className="page top">
       <div style={{ width: "100%", maxWidth: "700px", padding: "1.5rem 0" }}>
-        <h1 className="pg-title" style={{ fontSize: "1.6rem", marginBottom: ".3rem" }}>RULES & GUIDELINES</h1>
-        <p className="pg-sub" style={{ marginBottom: "2rem" }}>Read carefully before you begin your expedition</p>
-
-        <div className="card md" style={{ padding: "2rem" }}>
-          <div className="rules-section">
-            <h3>📋 HOW TO PLAY</h3>
-            {[
-              ["Each team receives a unique set of 5 questions.", "Questions must be solved in order — you cannot skip ahead."],
-              ["<strong>All answers are exactly 2 or 3 letters long.</strong> No full words, no spaces, no punctuation."],
-              ["After solving all 5 questions, a Final Mystery Challenge is unlocked using your collected fragments."],
-              ["The Final Challenge requires you to rearrange shuffled letter fragments into the correct mystery word."],
-            ].map((items, i) => (
-              <div key={i} className="rule-item">
-                <div className="rule-num">{i + 1}</div>
-                <div>{items.map((t, j) => <div key={j} dangerouslySetInnerHTML={{ __html: t }} />)}</div>
-              </div>
-            ))}
-          </div>
-
-          <div className="rules-section">
-            <h3>⏱ TIMING & SCORING</h3>
-            {[
-              "A <strong>global master timer</strong> starts when you begin Question 1 and runs continuously until you complete the Final Challenge. It does not reset between questions.",
-              "Each question also has an <strong>individual 7-minute bonus window</strong>. Solve it within 7 minutes of loading that question to earn an extra <strong>+200 bonus points</strong>.",
-              "Base points per question range from 1000 to 1400, increasing with question number. The Final Challenge awards 2000 base points + up to 500 bonus.",
-              "Your timer continues even if you refresh or log out. It is calculated using your stored session start timestamp.",
-            ].map((t, i) => (
-              <div key={i} className="rule-item">
-                <div className="rule-num">{i + 1}</div>
-                <div dangerouslySetInnerHTML={{ __html: t }} />
-              </div>
-            ))}
-          </div>
-
-          <div className="rules-section">
-            <h3>🔤 ANSWER FORMAT</h3>
-            {[
-              "<strong>Answers must be 2 or 3 characters only.</strong> Longer answers will be rejected.",
-              "Answers are case-insensitive — the system converts to uppercase automatically.",
-              "Spaces are not allowed. Enter only letters.",
-              "Each answer becomes a letter fragment used in the Final Mystery Challenge.",
-            ].map((t, i) => (
-              <div key={i} className="rule-item">
-                <div className="rule-num">{i + 1}</div>
-                <div dangerouslySetInnerHTML={{ __html: t }} />
-              </div>
-            ))}
-
-            <div className="example-box">
-              <strong>Example:</strong> If Question 1 answer is <strong>'MY'</strong>, Question 2 is <strong>'ST'</strong>,
-              Question 3 is <strong>'ER'</strong>, Question 4 is <strong>'IO'</strong>, and Question 5 is <strong>'US'</strong> —
-              these fragments combine to form the mystery word <strong style={{ color: "var(--accent)", letterSpacing: "2px" }}>'MYSTERIOUS'</strong>.
-              <br /><br />
-              In the Final Challenge, the fragments appear <strong>shuffled in random order</strong> (e.g., US · IO · MY · ER · ST)
-              and you must type the correctly combined word.
+        <h1 className="h1" style={{ textAlign: "center", marginBottom: ".3rem" }}>Rules & Guidelines</h1>
+        <p className="sub" style={{ textAlign: "center" }}>Read carefully before you begin</p>
+        <div className="card md" style={{ padding: "2.2rem" }}>
+          {sections.map((sec, si) => (
+            <div key={si} style={{ marginBottom: "1.6rem" }}>
+              <div className="sec">{sec.title}</div>
+              {sec.rules.map((r, i) => (
+                <div key={i} className="rule-item">
+                  <div className="rule-num">{i + 1}</div>
+                  <div dangerouslySetInnerHTML={{ __html: r }} />
+                </div>
+              ))}
             </div>
+          ))}
+          <div style={{ background: "var(--warn-dim)", border: "1px solid rgba(255,159,67,.28)", borderRadius: "11px", padding: ".78rem", textAlign: "center", color: "var(--warn)", fontSize: ".85rem" }}>
+            ⚠ Unlimited attempts on Q1–Q5 · Q6 bonus reduces with each wrong try · Good luck!
           </div>
-
-          <div className="rules-section">
-            <h3>⚠️ FAIR PLAY</h3>
-            {[
-              "Do not refresh the page to skip or restart questions — the timer keeps running.",
-              "Do not share answers between teams. Each team has a unique question set.",
-              "The answer submission is validated server-side. Manipulation attempts will result in disqualification.",
-              "The leaderboard is only visible to admins during the event.",
-            ].map((t, i) => (
-              <div key={i} className="rule-item">
-                <div className="rule-num">{i + 1}</div>
-                <div dangerouslySetInnerHTML={{ __html: t }} />
-              </div>
-            ))}
-          </div>
-
-          <div className="important-note">
-            ⚠️ Answers must be <strong>2–3 letters only</strong> · No spaces · Timer runs until final completion · Good luck, explorer!
-          </div>
-
           {!team && (
-            <button className="btn" style={{ marginTop: "1.5rem" }} onClick={() => goTo("landing")}>
-              START YOUR HUNT →
+            <button className="btn" style={{ marginTop: "1.4rem" }} onClick={() => goTo("home")}>
+              Start Your Hunt →
             </button>
           )}
         </div>
@@ -1063,442 +1421,196 @@ function Rules({ goTo, team }) {
   );
 }
 
-// ═══════════════════════════════════════════════════════
-// ADMIN LEADERBOARD & DASHBOARD
-// ═══════════════════════════════════════════════════════
-function AdminDashboard({ allTeams, onReset, onDisq, onAdjPts, onLogout }) {
-  const [pw, setPw] = useState("");
-  const [loggedIn, setLoggedIn] = useState(false);
-  const [pwErr, setPwErr] = useState("");
-  const [expanded, setExpanded] = useState(null);
-  const [adjState, setAdjState] = useState(null);
-  const [adjVal, setAdjVal] = useState("");
-  const [freeze, setFreeze] = useState(false);
-
-  const login = () => {
-    if (pw === ADMIN_PASSWORD) { setLoggedIn(true); setPwErr(""); }
-    else { setPwErr("Invalid admin password."); }
-  };
-
-  if (!loggedIn) {
-    return (
-      <div className="page">
-        <div className="card">
-          <h1 className="pg-title">ADMIN ACCESS</h1>
-          <p className="pg-sub">Restricted — administrators only</p>
-          {pwErr && <p className="emsg" style={{ textAlign: "center", marginBottom: ".85rem" }}>{pwErr}</p>}
-          <div className="ig">
-            <label className="il">Admin Password</label>
-            <input className="if" type="password" placeholder="Enter admin password" value={pw}
-              onChange={e => setPw(e.target.value)} onKeyDown={e => e.key === "Enter" && login()} />
-          </div>
-          <button className="btn" onClick={login}>ACCESS DASHBOARD</button>
-        </div>
-      </div>
-    );
-  }
-
-  const active = allTeams.filter(t => !t.completed_status && !t.disqualified_status && t.current_question_number > 1);
-  const completed = allTeams.filter(t => t.completed_status);
-  const disqd = allTeams.filter(t => t.disqualified_status);
-  const sorted = [...allTeams].filter(t => !t.disqualified_status).sort((a, b) => b.total_points_accumulated - a.total_points_accumulated || a.total_elapsed_time_seconds - b.total_elapsed_time_seconds);
-
-  return (
-    <div className="page top-align">
-      <div style={{ width: "100%", maxWidth: "1100px", padding: "2rem 1rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem", flexWrap: "wrap", gap: ".75rem" }}>
-          <h1 className="pg-title" style={{ textAlign: "left", marginBottom: 0 }}>ADMIN DASHBOARD</h1>
-          <div style={{ display: "flex", gap: ".5rem", alignItems: "center" }}>
-            <div className="live-pill"><div className="timer-dot" />LIVE</div>
-            <button className="btn sec sm" onClick={() => setFreeze(!freeze)}>{freeze ? "▶ UNFREEZE" : "⏸ FREEZE LB"}</button>
-            <button className="btn danger sm" onClick={onLogout}>LOGOUT</button>
-          </div>
-        </div>
-
-        {freeze && (
-          <div style={{ padding: ".55rem 1rem", background: "rgba(255,170,0,.09)", border: "1px solid rgba(255,170,0,.3)", borderRadius: "8px", marginBottom: "1rem", color: "var(--warn)", fontSize: ".82rem", textAlign: "center" }}>
-            ⏸ Leaderboard FROZEN
-          </div>
-        )}
-
-        <div className="admin-grid">
-          {[["Total Teams", allTeams.length], ["Active", active.length], ["Completed", completed.length], ["Disqualified", disqd.length]].map(([l, v]) => (
-            <div key={l} className="ag-card"><div className="ag-val">{v}</div><div className="ag-lbl">{l}</div></div>
-          ))}
-        </div>
-
-        {/* LEADERBOARD (admin only) */}
-        <div className="card lg" style={{ marginBottom: "1.5rem", padding: "1.25rem" }}>
-          <div style={{ display: "flex", justifyContent: "center", gap: ".75rem", alignItems: "center", marginBottom: ".75rem" }}>
-            <h2 className="lb-title" style={{ fontSize: "1.3rem", marginBottom: 0 }}>GLOBAL LEADERBOARD</h2>
-          </div>
-          <table className="lb-table">
-            <thead>
-              <tr>
-                <th style={{ textAlign: "center", width: "60px" }}>Rank</th>
-                <th>Team</th>
-                <th style={{ textAlign: "right" }}>Points</th>
-                <th style={{ textAlign: "right" }}>Bonus</th>
-                <th style={{ textAlign: "right" }}>Time</th>
-                <th style={{ textAlign: "center" }}>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.map((t, i) => {
-                const r = i + 1;
-                const bonus = t.per_question_data.reduce((s, q) => s + q.bonus_points, 0);
-                return (
-                  <tr key={t.team_name} className={`lb-row${r <= 3 ? ` g${r}` : ""}`}>
-                    <td style={{ textAlign: "center" }}>
-                      <div className={`rank-dot${r <= 3 ? ` r${r}` : ""}`}>
-                        {r <= 3 ? ["🥇", "🥈", "🥉"][r - 1] : r}
-                      </div>
-                    </td>
-                    <td style={{ fontWeight: 600 }}>{t.team_name}</td>
-                    <td style={{ textAlign: "right" }}><span className="pts-cell">{t.total_points_accumulated.toLocaleString()}</span></td>
-                    <td style={{ textAlign: "right", color: "var(--ok)", fontFamily: "Orbitron,monospace", fontSize: ".82rem" }}>+{bonus}</td>
-                    <td style={{ textAlign: "right", color: "var(--dim)", fontSize: ".82rem" }}>{fmtReadable(t.total_elapsed_time_seconds * 1000)}</td>
-                    <td style={{ textAlign: "center" }}>
-                      {t.completed_status ? <span className="done-pill">✓ DONE</span> : <span style={{ fontSize: ".75rem", color: "var(--dim)" }}>Q{t.current_question_number}</span>}
-                    </td>
-                  </tr>
-                );
-              })}
-              {sorted.length === 0 && (
-                <tr><td colSpan={6} style={{ textAlign: "center", color: "var(--dim)", padding: "2rem" }}>No teams yet.</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* ALL TEAMS TABLE */}
-        <div className="card lg" style={{ padding: "1.25rem", overflow: "auto" }}>
-          <h3 style={{ fontSize: ".78rem", letterSpacing: "2px", color: "var(--dim)", marginBottom: "1rem", textTransform: "uppercase" }}>All Teams — Detailed</h3>
-          <table className="adm-table">
-            <thead>
-              <tr>
-                <th>Team</th><th>Set</th><th>Points</th><th>Q#</th><th>Time</th><th>Status</th><th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {allTeams.map(t => {
-                const isExp = expanded === t.team_name;
-                return (
-                  <>
-                    <tr key={t.team_name} className={t.disqualified_status ? "disq-row" : ""} style={{ cursor: "pointer" }}
-                      onClick={() => setExpanded(isExp ? null : t.team_name)}>
-                      <td><strong>{t.team_name}</strong>{isExp && <span style={{ color: "var(--accent)", marginLeft: ".4rem", fontSize: ".78rem" }}>▼</span>}</td>
-                      <td style={{ color: "var(--dim)", fontSize: ".78rem" }}>{t.assigned_question_set_id}</td>
-                      <td>
-                        {adjState === t.team_name ? (
-                          <div style={{ display: "flex", gap: ".3rem" }} onClick={e => e.stopPropagation()}>
-                            <input className="if" type="number" value={adjVal} onChange={e => setAdjVal(e.target.value)}
-                              style={{ width: "72px", padding: ".18rem .38rem", fontSize: ".82rem" }} />
-                            <button className="aa-btn rst" onClick={() => { onAdjPts(t.team_name, parseInt(adjVal) || 0); setAdjState(null); }}>✓</button>
-                            <button className="aa-btn" style={{ color: "var(--dim)", borderColor: "rgba(100,150,200,.3)" }} onClick={() => setAdjState(null)}>✗</button>
-                          </div>
-                        ) : (
-                          <span style={{ fontFamily: "Orbitron,monospace", color: "var(--accent)", fontSize: ".85rem" }}>{t.total_points_accumulated}</span>
-                        )}
-                      </td>
-                      <td style={{ color: "var(--dim)" }}>{t.completed_status ? "✓" : t.current_question_number}</td>
-                      <td style={{ color: "var(--dim)", fontSize: ".78rem" }}>{fmtReadable(t.total_elapsed_time_seconds * 1000)}</td>
-                      <td>
-                        {t.disqualified_status ? <span style={{ color: "var(--err)", fontSize: ".72rem" }}>DISQ</span>
-                          : t.completed_status ? <span><div className="sdot done" />Done</span>
-                          : t.current_question_number > 1 ? <span><div className="sdot active" />Active</span>
-                          : <span><div className="sdot idle" />Idle</span>}
-                      </td>
-                      <td onClick={e => e.stopPropagation()}>
-                        <button className="aa-btn rst" onClick={() => onReset(t.team_name)}>Reset</button>
-                        <button className="aa-btn dq" onClick={() => onDisq(t.team_name)}>{t.disqualified_status ? "Undo" : "Disq"}</button>
-                        <button className="aa-btn adj" onClick={() => { setAdjState(t.team_name); setAdjVal(String(t.total_points_accumulated)); }}>Adj</button>
-                      </td>
-                    </tr>
-                    {isExp && (
-                      <tr key={`${t.team_name}-exp`}>
-                        <td colSpan={7} style={{ background: "rgba(0,50,100,.18)", padding: ".9rem 1rem" }}>
-                          <div style={{ fontSize: ".72rem", color: "var(--dim)", letterSpacing: "1.5px", marginBottom: ".5rem", textTransform: "uppercase" }}>Question Log</div>
-                          {t.per_question_data.length === 0
-                            ? <span style={{ fontSize: ".82rem", color: "var(--dim)" }}>No answers yet.</span>
-                            : t.per_question_data.map(q => (
-                              <div key={q.question_number} style={{ display: "flex", gap: "1rem", marginBottom: ".3rem", fontSize: ".82rem", flexWrap: "wrap" }}>
-                                <span style={{ color: "var(--accent)", fontFamily: "Orbitron,monospace", minWidth: "30px" }}>Q{q.question_number}</span>
-                                <span style={{ color: "var(--dim)" }}>Fragment: <strong style={{ color: "var(--text)" }}>{q.letter_fragment}</strong></span>
-                                <span style={{ color: "var(--dim)" }}>Duration: {fmtReadable(q.duration_seconds * 1000)}</span>
-                                <span style={{ color: "var(--dim)" }}>Base: {q.base_points}</span>
-                                <span style={{ color: q.bonus_points > 0 ? "var(--ok)" : "var(--dim)" }}>Bonus: +{q.bonus_points}</span>
-                              </div>
-                            ))
-                          }
-                          <div style={{ marginTop: ".65rem", fontSize: ".78rem", color: "var(--dim)" }}>
-                            Session start: {t.session_start_timestamp ? new Date(t.session_start_timestamp).toLocaleString() : "–"} ·
-                            Registered: {new Date(t.registration_time).toLocaleString()}
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </>
-                );
-              })}
-              {allTeams.length === 0 && (
-                <tr><td colSpan={7} style={{ textAlign: "center", color: "var(--dim)", padding: "2rem" }}>No teams yet.</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ═══════════════════════════════════════════════════════
-// NEW TEAM FACTORY
-// ═══════════════════════════════════════════════════════
-const makeTeam = (name, pwHash, setId) => ({
-  team_name: name,
-  password_hash: pwHash,
-  assigned_question_set_id: setId,
-  current_question_number: 1,
-  session_start_timestamp: null, // set when Q1 first loaded
-  per_question_data: [],         // [{question_number, start_timestamp, end_timestamp, duration_seconds, base_points, bonus_points, total_points_awarded, letter_fragment}]
-  total_points_accumulated: 0,
-  total_elapsed_time_seconds: 0,
-  completed_status: false,
-  disqualified_status: false,
-  registration_time: new Date().toISOString(),
-});
-
-// ═══════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════
 // ROOT APP
-// ═══════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════
 export default function App() {
-  const [page, setPage] = useState("landing");
-  const [allTeams, setAllTeams] = useState([]);
-  const [team, setTeam] = useState(null); // current logged-in team
+  const [page, setPage] = useState("home");
+  const [team, setTeam] = useState(null);
+  const [adminIn, setAdminIn] = useState(false);
   const [preName, setPreName] = useState("");
-  const [booting, setBooting] = useState(true);
+  const [booting, setBoot] = useState(true);
+  const [gameState, setGameState] = useState(getGameState());
 
   // Inject styles
   useEffect(() => {
     const el = document.createElement("style");
-    el.textContent = STYLES;
+    el.textContent = CSS;
     document.head.appendChild(el);
     return () => document.head.removeChild(el);
   }, []);
 
-  // Load persisted data
+  // Boot: restore session
   useEffect(() => {
-    (async () => {
-      const teams = await loadTeams();
-      setAllTeams(teams);
-      const sn = await loadSession();
-      if (sn) {
-        const t = teams.find(x => x.team_name === sn);
-        if (t) {
-          setTeam(t);
-          routeTeam(t);
-        }
-      }
-      setBooting(false);
-    })();
+    const sn = getSession();
+    const ai = getAdminSess();
+    const gs = getGameState();
+    setGameState(gs);
+    if (sn) {
+      const ts = getTeams();
+      const t = ts.find(x => x.name === sn);
+      if (t) { setTeam(t); routeTeam(t, gs); }
+    }
+    if (ai) { setAdminIn(true); setPage("admin"); }
+    setBoot(false);
   }, []);
 
-  // Poll for realtime leaderboard updates (for admin)
+  // Cross-tab storage listener
   useEffect(() => {
-    const id = setInterval(async () => {
-      const teams = await loadTeams();
-      setAllTeams(teams);
-      if (team) {
-        const fresh = teams.find(t => t.team_name === team.team_name);
-        if (fresh) setTeam(fresh);
+    const handler = (e) => {
+      if (e.key === "th_game") {
+        const gs = e.newValue ? JSON.parse(e.newValue) : { started: false, globalStartTime: null };
+        setGameState(gs);
+        // Auto-transition waiting teams when game starts
+        setTeam(prev => {
+          if (prev && gs.started && !prev.completed) {
+            setPage(prev.currentQuestionIndex >= 5 ? "final" : "game");
+          }
+          return prev;
+        });
       }
-    }, 6000);
-    return () => clearInterval(id);
-  }, [team?.team_name]);
+      if (e.key === "th_teams") {
+        const ts = e.newValue ? JSON.parse(e.newValue) : [];
+        setTeam(prev => {
+          if (!prev) return prev;
+          return ts.find(t => t.name === prev.name) || prev;
+        });
+      }
+    };
+    window.addEventListener("storage", handler);
+    return () => window.removeEventListener("storage", handler);
+  }, []);
 
-  const routeTeam = (t) => {
-    if (t.completed_status) setPage("complete");
-    else if (t.current_question_number > 5) setPage("final");
+  // Poll (same tab)
+  useEffect(() => {
+    if (!team) return;
+    const id = setInterval(() => {
+      const ts = getTeams();
+      const fresh = ts.find(t => t.name === team.name);
+      if (fresh) setTeam(fresh);
+      const gs = getGameState();
+      setGameState(gs);
+    }, 3000);
+    return () => clearInterval(id);
+  }, [team?.name]);
+
+  const routeTeam = (t, gs) => {
+    const g = gs || gameState;
+    if (t.completed) { setPage("results"); return; }
+    if (!g || !g.started) { setPage("waiting"); return; }
+    if (t.currentQuestionIndex >= 5) setPage("final");
     else setPage("game");
   };
 
-  const sync = async (teams) => {
-    await saveTeams(teams);
-    setAllTeams(teams);
-  };
-
-  const updateTeam = async (updated, teams) => {
-    const idx = teams.findIndex(t => t.team_name === updated.team_name);
-    teams[idx] = updated;
-    await sync(teams);
-    setTeam(updated);
-    return teams;
-  };
-
-  // ── REGISTER ──
   const handleRegister = async (name, pw) => {
-    const teams = await loadTeams();
-    if (teams.some(t => t.team_name.toLowerCase() === name.toLowerCase())) return false;
-    const setId = QUESTION_SETS[teams.length % QUESTION_SETS.length].id;
-    const nt = makeTeam(name, hashPwd(pw), setId);
-    const updated = [...teams, nt];
-    await sync(updated);
-    setTeam(nt);
-    await saveSession(name);
-    setPage("game");
+    const ts = getTeams();
+    if (ts.find(t => t.name.toLowerCase() === name.toLowerCase())) return false;
+    const nt = {
+      name, passwordHash: hashPwd(pw), plainPassword: pw,
+      score: 0, currentQuestionIndex: 0,
+      startTime: null, endTime: null,
+      triesForQ6: 0, bonusForQ6: INITIAL_BONUS,
+      completed: false, assignedSet: null, setLocked: false,
+      disqualified: false, createdAt: new Date().toISOString(),
+    };
+    saveTeams([...ts, nt]);
+    setTeam(nt); saveSession(name);
+    const gs = getGameState(); setGameState(gs);
+    routeTeam(nt, gs);
     return true;
   };
 
-  // ── LOGIN ──
   const handleLogin = async (name, pw) => {
-    const teams = await loadTeams();
-    const t = teams.find(x => x.team_name.toLowerCase() === name.toLowerCase());
-    if (!t || t.password_hash !== hashPwd(pw)) return false;
-    setTeam(t);
-    await saveSession(name);
-    routeTeam(t);
+    const ts = getTeams();
+    const t = ts.find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (!t || t.passwordHash !== hashPwd(pw)) return false;
+    setTeam(t); saveSession(t.name);
+    const gs = getGameState(); setGameState(gs);
+    routeTeam(t, gs);
     return true;
   };
 
-  // ── LOGOUT ──
-  const handleLogout = async () => {
-    setTeam(null);
-    await saveSession(null);
-    setPage("landing");
+  const handleLogout    = () => { setTeam(null); saveSession(null); setPage("home"); };
+  const handleAdminLogin  = () => { setAdminIn(true); saveAdminSess(true); setPage("admin"); };
+  const handleAdminLogout = () => { setAdminIn(false); saveAdminSess(false); setPage("home"); };
+
+  const handleAnswer = (qi, points) => {
+    const ts = getTeams();
+    const idx = ts.findIndex(t => t.name === team.name);
+    const t = { ...ts[idx] };
+    if (!t.startTime) t.startTime = Date.now();
+    t.score += points;
+    t.currentQuestionIndex = qi + 1;
+    ts[idx] = t;
+    saveTeams(ts);
+    setTeam({ ...t });
+    if (t.currentQuestionIndex >= 5) setTimeout(() => setPage("final"), 1400);
   };
 
-  // ── ANSWER QUESTION ──
-  const handleAnswer = async (question, durationSec, base, bonus) => {
-    const teams = await loadTeams();
-    const t = { ...teams.find(x => x.team_name === team.team_name) };
-    const now = Date.now();
-
-    // Start session timer on first answer
-    if (!t.session_start_timestamp) t.session_start_timestamp = now - durationSec * 1000;
-
-    const qs = QUESTION_SETS.find(s => s.id === t.assigned_question_set_id);
-    const fragment = qs.questions[question.id - 1].answer; // answer IS the fragment
-
-    t.per_question_data = [...t.per_question_data, {
-      question_number: question.id,
-      start_timestamp: now - durationSec * 1000,
-      end_timestamp: now,
-      duration_seconds: durationSec,
-      base_points: base,
-      bonus_points: bonus,
-      total_points_awarded: base + bonus,
-      letter_fragment: fragment,
-    }];
-    t.total_points_accumulated += base + bonus;
-    t.total_elapsed_time_seconds = Math.floor((now - t.session_start_timestamp) / 1000);
-    t.current_question_number += 1;
-    // Keep letter_fragments for compat
-    t.letter_fragments = t.per_question_data.map(q => q.letter_fragment);
-
-    await updateTeam(t, teams);
-    if (t.current_question_number > 5) setTimeout(() => setPage("final"), 2300);
+  const handleFinalAnswer = (base, bonus, wrongOnly = false, newTries, newBonus) => {
+    const ts = getTeams();
+    const idx = ts.findIndex(t => t.name === team.name);
+    const t = { ...ts[idx] };
+    if (wrongOnly) {
+      t.triesForQ6 = newTries;
+      t.bonusForQ6 = newBonus;
+    } else {
+      t.score += base + bonus;
+      t.completed = true;
+      t.endTime = Date.now();
+      t.currentQuestionIndex = 6;
+    }
+    ts[idx] = t;
+    saveTeams(ts);
+    setTeam({ ...t });
+    if (!wrongOnly) setTimeout(() => setPage("results"), 1800);
   };
 
-  // ── FINAL SUBMIT ──
-  const handleFinal = async (durationSec, base, bonus) => {
-    const teams = await loadTeams();
-    const t = { ...teams.find(x => x.team_name === team.team_name) };
-    const now = Date.now();
-    t.per_question_data = [...t.per_question_data, {
-      question_number: 6,
-      start_timestamp: now - durationSec * 1000,
-      end_timestamp: now,
-      duration_seconds: durationSec,
-      base_points: base,
-      bonus_points: bonus,
-      total_points_awarded: base + bonus,
-      letter_fragment: "FINAL",
-    }];
-    t.total_points_accumulated += base + bonus;
-    t.total_elapsed_time_seconds = Math.floor((now - t.session_start_timestamp) / 1000);
-    t.completed_status = true;
-    t.completion_time = new Date().toISOString();
-    await updateTeam(t, teams);
-    setTimeout(() => setPage("complete"), 2200);
-  };
-
-  // ── ADMIN ACTIONS ──
-  const adminReset = async (name) => {
-    const teams = await loadTeams();
-    const i = teams.findIndex(t => t.team_name === name);
-    teams[i] = { ...teams[i], total_points_accumulated: 0, current_question_number: 1, per_question_data: [], letter_fragments: [], total_elapsed_time_seconds: 0, session_start_timestamp: null, completed_status: false, disqualified_status: false };
-    await sync(teams);
-  };
-  const adminDisq = async (name) => {
-    const teams = await loadTeams();
-    const i = teams.findIndex(t => t.team_name === name);
-    teams[i] = { ...teams[i], disqualified_status: !teams[i].disqualified_status };
-    await sync(teams);
-  };
-  const adminAdj = async (name, pts) => {
-    const teams = await loadTeams();
-    const i = teams.findIndex(t => t.team_name === name);
-    teams[i] = { ...teams[i], total_points_accumulated: pts };
-    await sync(teams);
-  };
-
-  // ── SECURE NAV ──
-  const goTo = (target) => {
-    if (!team && ["game", "final", "complete", "profile"].includes(target)) { setPage("landing"); return; }
-    if (target === "final" && team && team.current_question_number <= 5) { setPage("game"); return; }
-    if (target === "complete" && team && !team.completed_status) { routeTeam(team); return; }
+  const goTo = (target, name) => {
+    if (name) setPreName(name);
+    if (!team && !adminIn && ["game", "final", "results", "profile", "waiting"].includes(target)) { setPage("home"); return; }
+    if (target === "game" && team) {
+      if (!gameState.started) { setPage("waiting"); return; }
+      if (team.currentQuestionIndex >= 5 && !team.completed) { setPage("final"); return; }
+    }
+    if (target === "final" && team && team.currentQuestionIndex < 5) { setPage("game"); return; }
+    if (target === "results" && team && !team.completed) { routeTeam(team); return; }
     setPage(target);
   };
 
-  // ── START SESSION TIMER on first game load ──
-  useEffect(() => {
-    if (page === "game" && team && !team.session_start_timestamp) {
-      (async () => {
-        const teams = await loadTeams();
-        const i = teams.findIndex(t => t.team_name === team.team_name);
-        if (i !== -1 && !teams[i].session_start_timestamp) {
-          teams[i] = { ...teams[i], session_start_timestamp: Date.now() };
-          await sync(teams);
-          setTeam(teams[i]);
-        }
-      })();
-    }
-  }, [page]);
-
   if (booting) return (
     <>
-      <style>{STYLES}</style>
-      <Particles />
+      <style>{CSS}</style>
+      <CanvasBg />
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", flexDirection: "column", gap: "1rem", position: "relative", zIndex: 1 }}>
-        <div className="nav-orb" style={{ width: 58, height: 58, fontSize: "17px" }}>MM</div>
-        <p style={{ color: "var(--accent)", fontFamily: "Orbitron,monospace", letterSpacing: "3px", fontSize: ".82rem" }}>LOADING MAP MYST...</p>
+        <div style={{ width: 52, height: 52, borderRadius: "14px", background: "linear-gradient(135deg,#7c6fff,#2affd4)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1.5rem", boxShadow: "0 0 28px rgba(124,111,255,.55)" }}>💎</div>
+        <div className="wait-orbit" style={{ width: 42, height: 42 }} />
+        <p style={{ color: "var(--acc2)", fontFamily: "'JetBrains Mono',monospace", letterSpacing: "4px", fontSize: ".78rem" }}>LOADING</p>
       </div>
     </>
   );
 
   return (
     <>
-      <Particles />
+      <CanvasBg />
       <div className="wrap">
-        {page === "admin" ? (
-          <AdminDashboard allTeams={allTeams} onReset={adminReset} onDisq={adminDisq} onAdjPts={adminAdj} onLogout={() => setPage("landing")} />
-        ) : (
-          <>
-            <Navbar page={page} goTo={goTo} team={team} onLogout={handleLogout} />
-            {page === "landing" && <Landing goTo={setPage} setPreName={setPreName} teams={allTeams} />}
-            {page === "register" && <Register preName={preName} onRegister={handleRegister} goTo={goTo} />}
-            {page === "login" && <Login preName={preName} onLogin={handleLogin} goTo={goTo} />}
-            {page === "game" && team && team.current_question_number <= 5 && <Game team={team} onAnswer={handleAnswer} />}
-            {page === "final" && team && team.current_question_number > 5 && !team.completed_status && <FinalChallenge team={team} onFinalSubmit={handleFinal} />}
-            {page === "complete" && team && <Complete team={team} />}
-            {page === "profile" && team && <Profile team={team} />}
-            {page === "rules" && <Rules goTo={goTo} team={team} />}
-          </>
-        )}
-        {page === "landing" && (
-          <div style={{ position: "fixed", bottom: "1rem", right: "1rem", zIndex: 999 }}>
-            <button className="btn sec sm" style={{ opacity: .45, fontSize: ".65rem" }} onClick={() => setPage("admin")}>ADMIN</button>
+        <Navbar page={page} goTo={goTo} team={team} adminIn={adminIn} onLogout={handleLogout} onAdminLogout={handleAdminLogout} />
+
+        {page === "home"     && <Home goTo={goTo} />}
+        {page === "register" && <Register preName={preName} onRegister={handleRegister} goTo={goTo} />}
+        {page === "login"    && <Login preName={preName} onLogin={handleLogin} goTo={goTo} />}
+        {page === "admin"    && adminIn  && <Admin onLogout={handleAdminLogout} />}
+        {page === "admin"    && !adminIn && <AdminLogin onAdminLogin={handleAdminLogin} />}
+        {page === "waiting"  && team && <WaitingScreen team={team} />}
+        {page === "game"     && team && team.currentQuestionIndex <= 4 && gameState.started && <Game team={team} onAnswer={handleAnswer} gameState={gameState} />}
+        {page === "final"    && team && team.currentQuestionIndex >= 5 && !team.completed && <FinalChallenge team={team} onFinalAnswer={handleFinalAnswer} gameState={gameState} />}
+        {page === "results"  && team && <Results team={team} gameState={gameState} />}
+        {page === "profile"  && team && <Profile team={team} gameState={gameState} />}
+        {page === "rules"    && <Rules goTo={goTo} team={team} />}
+
+        {page === "home" && !team && !adminIn && (
+          <div style={{ position: "fixed", bottom: "1rem", right: "1rem", zIndex: 900 }}>
+            <button className="btn sec sm" style={{ opacity: .38, fontSize: ".68rem" }} onClick={() => setPage("admin")}>Admin</button>
           </div>
         )}
       </div>
