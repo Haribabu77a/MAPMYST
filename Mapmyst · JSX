@@ -1,0 +1,1754 @@
+import { useState, useEffect, useRef, useCallback } from "react";
+
+// ===== CONSTANTS =====
+const QUESTIONS = [
+  { id: 1, text: "What is the first and lightest element on the periodic table?", answer: "hydrogen", points: 1000, fragment: "MY" },
+  { id: 2, text: "What is the numerical value of the square root of 144?", answer: "12", points: 1200, fragment: "ST" },
+  { id: 3, text: "In which year did World War II officially end?", answer: "1945", points: 1400, fragment: "ER" },
+  { id: 4, text: "What is the name of the highest mountain peak on Earth?", answer: "everest", points: 1600, fragment: "IO" },
+  { id: 5, text: "What popular programming language was created by Guido van Rossum in 1991?", answer: "python", points: 1800, fragment: "US" },
+];
+
+const FINAL_WORD = "MYSTERIOUS";
+const FINAL_ANSWER = "mysterious";
+const FINAL_POINTS = 2500;
+const ADMIN_PASS_HASH = "adm1n2025";
+
+// ===== STORAGE HELPERS =====
+const loadTeams = async () => {
+  try { const r = await window.storage.get('mm_teams'); return r ? JSON.parse(r.value) : []; } catch { return []; }
+};
+const saveTeams = async (teams) => {
+  try { await window.storage.set('mm_teams', JSON.stringify(teams)); } catch {}
+};
+const loadCurrentTeamName = async () => {
+  try { const r = await window.storage.get('mm_current'); return r ? r.value : null; } catch { return null; }
+};
+const saveCurrentTeamName = async (name) => {
+  try { name ? await window.storage.set('mm_current', name) : await window.storage.delete('mm_current'); } catch {}
+};
+
+// ===== HASH =====
+const hashPwd = (s) => {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h) ^ s.charCodeAt(i);
+  return (h >>> 0).toString(16);
+};
+
+const formatTime = (ms) => {
+  const s = Math.floor(ms / 1000);
+  const m = Math.floor(s / 60);
+  const h = Math.floor(m / 60);
+  if (h > 0) return `${h}h ${m % 60}m ${s % 60}s`;
+  if (m > 0) return `${m}m ${s % 60}s`;
+  return `${s}s`;
+};
+
+const formatTimeHHMM = (ms) => {
+  const totalSec = Math.floor(ms / 1000);
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return `${String(min).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+};
+
+// ===== CSS INJECTION =====
+const GLOBAL_CSS = `
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap');
+
+  *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body {
+    font-family: 'Rajdhani', sans-serif;
+    background: #020b18;
+    color: #e0f0ff;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  :root {
+    --navy: #020b18;
+    --blue-dark: #041428;
+    --blue-mid: #061e36;
+    --blue-light: #0a3060;
+    --neon: #00c8ff;
+    --neon2: #0088ff;
+    --glow: rgba(0,200,255,0.25);
+    --glow-strong: rgba(0,200,255,0.5);
+    --glass-bg: rgba(4,20,40,0.7);
+    --glass-border: rgba(0,150,255,0.2);
+    --text-bright: #e8f4ff;
+    --text-dim: #7aadcc;
+    --success: #00ff88;
+    --error: #ff3366;
+    --gold: #ffd700;
+  }
+
+  canvas#particles {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app-wrapper { position: relative; z-index: 1; min-height: 100vh; }
+
+  /* NAVBAR */
+  .navbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 2rem;
+    height: 70px;
+    background: rgba(2,11,24,0.85);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--glass-border);
+    box-shadow: 0 0 30px rgba(0,100,200,0.1);
+  }
+  .navbar-brand {
+    display: flex; align-items: center; gap: 0.75rem;
+    text-decoration: none; cursor: pointer;
+  }
+  .nav-logo {
+    width: 44px; height: 44px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #00c8ff, #0044aa);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Orbitron', monospace;
+    font-weight: 900; font-size: 14px; color: white;
+    box-shadow: 0 0 20px var(--glow-strong), inset 0 0 10px rgba(255,255,255,0.1);
+    animation: logoPulse 3s ease-in-out infinite;
+    letter-spacing: -1px;
+    flex-shrink: 0;
+  }
+  @keyframes logoPulse {
+    0%, 100% { box-shadow: 0 0 20px var(--glow-strong), inset 0 0 10px rgba(255,255,255,0.1); }
+    50% { box-shadow: 0 0 35px var(--neon), 0 0 60px var(--glow), inset 0 0 15px rgba(255,255,255,0.2); }
+  }
+  .nav-title {
+    font-family: 'Orbitron', monospace;
+    font-weight: 700; font-size: 1.25rem;
+    color: var(--neon);
+    letter-spacing: 3px;
+    text-shadow: 0 0 20px var(--neon);
+  }
+  .nav-links {
+    display: flex; align-items: center; gap: 0.25rem;
+  }
+  .nav-link {
+    padding: 0.5rem 1rem;
+    color: var(--text-dim);
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 600;
+    letter-spacing: 1px;
+    border-radius: 6px;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    position: relative;
+    border: none; background: transparent;
+    font-family: 'Rajdhani', sans-serif;
+  }
+  .nav-link:hover { color: var(--neon); background: rgba(0,200,255,0.08); }
+  .nav-link.active {
+    color: var(--neon);
+    background: rgba(0,200,255,0.1);
+    text-shadow: 0 0 10px var(--neon);
+  }
+  .nav-link.active::after {
+    content: '';
+    position: absolute; bottom: -1px; left: 20%; right: 20%; height: 2px;
+    background: var(--neon);
+    box-shadow: 0 0 8px var(--neon);
+    border-radius: 2px;
+  }
+  .nav-link.logout { color: #ff6688; }
+  .nav-link.logout:hover { color: var(--error); background: rgba(255,50,100,0.1); }
+
+  /* PAGE CONTAINER */
+  .page {
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 90px 1rem 2rem;
+    animation: fadeInUp 0.5s ease;
+  }
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* GLASS CARD */
+  .glass-card {
+    background: var(--glass-bg);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--glass-border);
+    border-radius: 20px;
+    box-shadow: 0 0 40px rgba(0,100,200,0.15), inset 0 1px 0 rgba(255,255,255,0.05);
+    padding: 2.5rem;
+    width: 100%; max-width: 500px;
+  }
+  .glass-card.wide { max-width: 900px; }
+  .glass-card.medium { max-width: 680px; }
+
+  /* HEADINGS */
+  .page-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.5rem; font-weight: 700;
+    color: var(--neon);
+    text-align: center;
+    letter-spacing: 3px;
+    margin-bottom: 0.5rem;
+    text-shadow: 0 0 30px var(--glow-strong);
+  }
+  .page-subtitle {
+    color: var(--text-dim);
+    text-align: center;
+    font-size: 0.95rem;
+    margin-bottom: 2rem;
+    letter-spacing: 1px;
+  }
+
+  /* INPUTS */
+  .input-group { margin-bottom: 1.25rem; }
+  .input-label {
+    display: block;
+    font-size: 0.8rem; font-weight: 600;
+    letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 0.4rem;
+  }
+  .input-field {
+    width: 100%;
+    padding: 0.85rem 1.1rem;
+    background: rgba(0,30,60,0.6);
+    border: 1px solid var(--glass-border);
+    border-radius: 10px;
+    color: var(--text-bright);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 1rem; font-weight: 500;
+    letter-spacing: 0.5px;
+    outline: none;
+    transition: all 0.2s;
+  }
+  .input-field:focus {
+    border-color: var(--neon);
+    box-shadow: 0 0 15px var(--glow), 0 0 30px rgba(0,200,255,0.1);
+  }
+  .input-field.error { border-color: var(--error); box-shadow: 0 0 15px rgba(255,50,100,0.3); }
+  .input-field.shake { animation: shake 0.4s ease; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-8px); }
+    40% { transform: translateX(8px); }
+    60% { transform: translateX(-6px); }
+    80% { transform: translateX(6px); }
+  }
+
+  /* BUTTONS */
+  .btn {
+    width: 100%; padding: 0.9rem;
+    background: linear-gradient(135deg, #0066cc, #00aaff);
+    border: none; border-radius: 10px;
+    color: white; font-family: 'Orbitron', monospace;
+    font-size: 0.85rem; font-weight: 700;
+    letter-spacing: 2px; cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: 0 0 20px rgba(0,150,255,0.3);
+    text-transform: uppercase;
+  }
+  .btn:hover {
+    transform: translateY(-2px) scale(1.01);
+    box-shadow: 0 0 35px rgba(0,200,255,0.5), 0 8px 20px rgba(0,0,0,0.3);
+  }
+  .btn:active { transform: translateY(0); }
+  .btn.btn-secondary {
+    background: rgba(0,100,200,0.2);
+    border: 1px solid var(--glass-border);
+    color: var(--neon);
+  }
+  .btn.btn-danger {
+    background: linear-gradient(135deg, #660022, #cc0044);
+    box-shadow: 0 0 20px rgba(255,0,80,0.3);
+  }
+  .btn.btn-success {
+    background: linear-gradient(135deg, #006644, #00cc88);
+    box-shadow: 0 0 20px rgba(0,200,100,0.3);
+  }
+
+  /* ERROR / SUCCESS MESSAGES */
+  .error-msg {
+    color: var(--error);
+    font-size: 0.82rem; font-weight: 500;
+    margin-top: 0.4rem;
+    animation: fadeInUp 0.3s ease;
+  }
+  .success-msg {
+    color: var(--success);
+    font-size: 0.9rem; font-weight: 600;
+    text-align: center; margin-bottom: 1rem;
+    animation: fadeInUp 0.3s ease;
+  }
+
+  /* QUESTION GAME PAGE */
+  .question-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 2rem;
+  }
+  .q-number {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.75rem; letter-spacing: 2px;
+    color: var(--neon2);
+    background: rgba(0,100,200,0.2);
+    border: 1px solid rgba(0,150,255,0.3);
+    padding: 0.3rem 0.8rem; border-radius: 20px;
+  }
+  .q-timer {
+    font-family: 'Orbitron', monospace;
+    font-size: 1rem; font-weight: 600;
+    color: var(--neon);
+    text-shadow: 0 0 15px var(--neon);
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .timer-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--neon);
+    animation: blink 1s infinite;
+  }
+  @keyframes blink { 0%, 100% { opacity:1; } 50% { opacity:0.2; } }
+  .q-points-badge {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.7rem; color: var(--gold);
+    background: rgba(255,200,0,0.1);
+    border: 1px solid rgba(255,200,0,0.3);
+    padding: 0.3rem 0.7rem; border-radius: 20px;
+  }
+  .question-text {
+    font-size: 1.2rem; font-weight: 500; line-height: 1.6;
+    color: var(--text-bright);
+    margin-bottom: 2rem;
+    text-align: center;
+    min-height: 3rem;
+  }
+  .points-display {
+    display: flex; justify-content: center; gap: 2rem;
+    margin-bottom: 1.5rem;
+  }
+  .stat-mini {
+    text-align: center;
+  }
+  .stat-mini-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 1rem; font-weight: 700;
+    color: var(--neon);
+  }
+  .stat-mini-label {
+    font-size: 0.7rem; letter-spacing: 1px; color: var(--text-dim);
+    text-transform: uppercase;
+  }
+  .answer-result {
+    padding: 0.7rem 1rem; border-radius: 8px;
+    margin-bottom: 1rem; text-align: center;
+    font-weight: 600; letter-spacing: 1px;
+    animation: fadeInUp 0.3s ease;
+  }
+  .answer-result.correct {
+    background: rgba(0,255,100,0.1); border: 1px solid rgba(0,255,100,0.3);
+    color: var(--success); text-shadow: 0 0 10px rgba(0,255,100,0.5);
+  }
+  .answer-result.incorrect {
+    background: rgba(255,50,100,0.1); border: 1px solid rgba(255,50,100,0.3);
+    color: var(--error);
+  }
+
+  /* PROGRESS BAR */
+  .progress-track {
+    display: flex; gap: 0.4rem; margin-bottom: 2rem;
+  }
+  .progress-step {
+    flex: 1; height: 4px; border-radius: 2px;
+    background: rgba(0,100,200,0.2);
+    transition: all 0.4s;
+  }
+  .progress-step.done {
+    background: var(--neon);
+    box-shadow: 0 0 8px var(--neon);
+  }
+  .progress-step.current {
+    background: linear-gradient(90deg, var(--neon), rgba(0,200,255,0.3));
+    animation: progressPulse 1.5s infinite;
+  }
+  @keyframes progressPulse {
+    0%, 100% { box-shadow: 0 0 6px var(--neon); }
+    50% { box-shadow: 0 0 15px var(--neon), 0 0 25px var(--glow); }
+  }
+
+  /* FRAGMENTS DISPLAY */
+  .fragments-row {
+    display: flex; gap: 0.5rem; justify-content: center;
+    flex-wrap: wrap; margin: 1rem 0;
+  }
+  .fragment-chip {
+    padding: 0.3rem 0.7rem;
+    background: rgba(0,200,255,0.1);
+    border: 1px solid rgba(0,200,255,0.4);
+    border-radius: 6px;
+    font-family: 'Orbitron', monospace;
+    font-size: 0.85rem; font-weight: 700;
+    color: var(--neon);
+    letter-spacing: 2px;
+    box-shadow: 0 0 10px rgba(0,200,255,0.2);
+    animation: fadeInUp 0.4s ease;
+  }
+
+  /* LEADERBOARD */
+  .lb-header {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.8rem; font-weight: 900;
+    color: var(--neon);
+    text-align: center;
+    letter-spacing: 4px;
+    text-shadow: 0 0 40px var(--glow-strong);
+    margin-bottom: 0.5rem;
+  }
+  .lb-sub {
+    color: var(--text-dim);
+    text-align: center; font-size: 0.9rem;
+    margin-bottom: 2rem; letter-spacing: 2px;
+  }
+  .lb-table { width: 100%; border-collapse: separate; border-spacing: 0 0.4rem; }
+  .lb-thead th {
+    padding: 0.7rem 1rem;
+    font-size: 0.75rem; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--text-dim); font-weight: 600;
+    border-bottom: 1px solid var(--glass-border);
+  }
+  .lb-row {
+    transition: all 0.3s ease;
+    animation: fadeInUp 0.4s ease;
+    cursor: pointer;
+  }
+  .lb-row td {
+    padding: 0.9rem 1rem;
+    background: rgba(0,20,50,0.5);
+    border-top: 1px solid rgba(0,80,160,0.2);
+    border-bottom: 1px solid rgba(0,80,160,0.2);
+  }
+  .lb-row td:first-child { border-radius: 10px 0 0 10px; border-left: 1px solid rgba(0,80,160,0.2); }
+  .lb-row td:last-child { border-radius: 0 10px 10px 0; border-right: 1px solid rgba(0,80,160,0.2); }
+  .lb-row:hover td { background: rgba(0,100,200,0.15); transform: scaleY(1.01); box-shadow: 0 0 20px rgba(0,150,255,0.1); }
+  .lb-row.top1 td { background: rgba(255,200,0,0.08); border-color: rgba(255,200,0,0.2); }
+  .lb-row.top2 td { background: rgba(192,192,192,0.06); border-color: rgba(192,192,192,0.15); }
+  .lb-row.top3 td { background: rgba(200,100,40,0.06); border-color: rgba(200,100,40,0.15); }
+  .lb-row.current-team td { background: rgba(0,200,255,0.1); border-color: rgba(0,200,255,0.3); }
+  .rank-badge {
+    width: 32px; height: 32px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-family: 'Orbitron', monospace; font-size: 0.75rem; font-weight: 700;
+    background: rgba(0,100,200,0.2); border: 1px solid rgba(0,150,255,0.3);
+  }
+  .rank-badge.r1 { background: rgba(255,200,0,0.2); border-color: var(--gold); color: var(--gold); }
+  .rank-badge.r2 { background: rgba(192,192,192,0.2); border-color: #aaa; color: #ccc; }
+  .rank-badge.r3 { background: rgba(200,100,40,0.2); border-color: #cd7f32; color: #cd7f32; }
+  .team-name-cell { font-weight: 600; font-size: 1rem; letter-spacing: 0.5px; }
+  .points-cell {
+    font-family: 'Orbitron', monospace; color: var(--neon);
+    font-weight: 700; font-size: 0.95rem;
+    text-shadow: 0 0 10px rgba(0,200,255,0.5);
+  }
+  .completed-badge {
+    display: inline-flex; align-items: center; gap: 0.3rem;
+    font-size: 0.7rem; letter-spacing: 1px; color: var(--success);
+    background: rgba(0,255,100,0.1); border: 1px solid rgba(0,255,100,0.3);
+    padding: 0.2rem 0.5rem; border-radius: 12px;
+  }
+
+  /* PROFILE PAGE */
+  .profile-avatar {
+    width: 80px; height: 80px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #00aaff, #003388);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Orbitron', monospace; font-size: 1.6rem;
+    color: white; margin: 0 auto 1.5rem;
+    box-shadow: 0 0 30px rgba(0,200,255,0.4), 0 0 60px rgba(0,100,255,0.2);
+    border: 2px solid rgba(0,200,255,0.3);
+    animation: logoPulse 3s ease-in-out infinite;
+  }
+  .profile-name {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.4rem; font-weight: 700;
+    text-align: center; color: var(--text-bright);
+    margin-bottom: 0.25rem; letter-spacing: 2px;
+  }
+  .profile-stats-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 1rem; margin: 1.5rem 0;
+  }
+  .stat-card {
+    background: rgba(0,30,70,0.5);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px; padding: 1rem;
+    text-align: center; transition: all 0.2s;
+  }
+  .stat-card:hover { border-color: rgba(0,200,255,0.4); box-shadow: 0 0 15px rgba(0,200,255,0.1); }
+  .stat-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.5rem; font-weight: 700;
+    color: var(--neon); text-shadow: 0 0 15px var(--glow);
+  }
+  .stat-label { font-size: 0.75rem; color: var(--text-dim); letter-spacing: 1px; margin-top: 0.25rem; text-transform: uppercase; }
+  .treasure-badge {
+    text-align: center; padding: 1rem;
+    background: linear-gradient(135deg, rgba(255,200,0,0.1), rgba(255,150,0,0.1));
+    border: 1px solid rgba(255,200,0,0.4);
+    border-radius: 12px; margin-top: 1rem;
+    animation: goldGlow 2s ease-in-out infinite;
+  }
+  @keyframes goldGlow {
+    0%, 100% { box-shadow: 0 0 15px rgba(255,200,0,0.2); }
+    50% { box-shadow: 0 0 30px rgba(255,200,0,0.4), 0 0 50px rgba(255,150,0,0.2); }
+  }
+  .treasure-badge-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.9rem; letter-spacing: 3px;
+    color: var(--gold); text-shadow: 0 0 15px var(--gold);
+  }
+
+  /* FINAL CHALLENGE */
+  .final-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.3rem; font-weight: 900;
+    color: var(--gold); letter-spacing: 3px;
+    text-align: center; margin-bottom: 0.5rem;
+    text-shadow: 0 0 30px rgba(255,200,0,0.5);
+    animation: goldGlow 2s ease-in-out infinite;
+  }
+  .fragment-blocks {
+    display: flex; flex-wrap: wrap; gap: 0.6rem;
+    justify-content: center; margin: 1.5rem 0;
+  }
+  .fragment-block {
+    width: 56px; height: 56px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,200,255,0.1);
+    border: 1px solid rgba(0,200,255,0.5);
+    border-radius: 10px;
+    font-family: 'Orbitron', monospace;
+    font-size: 1rem; font-weight: 700;
+    color: var(--neon); letter-spacing: 1px;
+    box-shadow: 0 0 15px rgba(0,200,255,0.2);
+    animation: fragmentFloat 3s ease-in-out infinite;
+    cursor: default; user-select: none;
+  }
+  .fragment-block:nth-child(2) { animation-delay: 0.3s; }
+  .fragment-block:nth-child(3) { animation-delay: 0.6s; }
+  .fragment-block:nth-child(4) { animation-delay: 0.9s; }
+  .fragment-block:nth-child(5) { animation-delay: 1.2s; }
+  @keyframes fragmentFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+
+  /* COMPLETE PAGE */
+  .complete-glow {
+    animation: completePulse 2s ease-in-out infinite;
+  }
+  @keyframes completePulse {
+    0%, 100% { text-shadow: 0 0 30px var(--gold), 0 0 60px rgba(255,200,0,0.3); }
+    50% { text-shadow: 0 0 60px var(--gold), 0 0 100px rgba(255,200,0,0.5), 0 0 150px rgba(255,150,0,0.2); }
+  }
+  .confetti-piece {
+    position: fixed;
+    width: 8px; height: 8px;
+    animation: confetti 4s linear infinite;
+    border-radius: 2px;
+  }
+  @keyframes confetti {
+    0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+  }
+
+  /* ADMIN */
+  .admin-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 1.5rem;
+  }
+  .stat-overview {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 1rem; margin-bottom: 1.5rem;
+  }
+  .admin-stat-card {
+    background: rgba(0,30,70,0.5);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px; padding: 1rem;
+    text-align: center;
+  }
+  .admin-stat-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 2rem; font-weight: 700; color: var(--neon);
+  }
+  .admin-stat-label { font-size: 0.75rem; color: var(--text-dim); letter-spacing: 1px; text-transform: uppercase; }
+  .admin-table { width: 100%; border-collapse: separate; border-spacing: 0 0.3rem; }
+  .admin-table th {
+    padding: 0.6rem 0.8rem; font-size: 0.72rem;
+    letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--text-dim); font-weight: 600;
+    border-bottom: 1px solid var(--glass-border);
+    text-align: left;
+  }
+  .admin-table td {
+    padding: 0.7rem 0.8rem;
+    background: rgba(0,20,50,0.4);
+    border-top: 1px solid rgba(0,60,120,0.2);
+    border-bottom: 1px solid rgba(0,60,120,0.2);
+    font-size: 0.88rem;
+  }
+  .admin-table tr td:first-child { border-radius: 8px 0 0 8px; border-left: 1px solid rgba(0,60,120,0.2); }
+  .admin-table tr td:last-child { border-radius: 0 8px 8px 0; border-right: 1px solid rgba(0,60,120,0.2); }
+  .admin-action-btn {
+    padding: 0.25rem 0.6rem;
+    font-size: 0.7rem; font-family: 'Rajdhani', sans-serif;
+    font-weight: 600; letter-spacing: 1px;
+    border-radius: 5px; cursor: pointer; border: 1px solid;
+    transition: all 0.15s; background: transparent;
+    text-transform: uppercase;
+    margin-right: 0.3rem;
+  }
+  .admin-action-btn.reset { color: #ffaa00; border-color: rgba(255,170,0,0.4); }
+  .admin-action-btn.reset:hover { background: rgba(255,170,0,0.15); }
+  .admin-action-btn.disq { color: var(--error); border-color: rgba(255,50,100,0.4); }
+  .admin-action-btn.disq:hover { background: rgba(255,50,100,0.15); }
+  .disq-row td { opacity: 0.4; text-decoration: line-through; }
+  .status-dot {
+    display: inline-block;
+    width: 8px; height: 8px; border-radius: 50%;
+    margin-right: 0.4rem;
+  }
+  .status-dot.active { background: var(--success); box-shadow: 0 0 6px var(--success); }
+  .status-dot.done { background: var(--gold); box-shadow: 0 0 6px var(--gold); }
+  .status-dot.idle { background: var(--text-dim); }
+
+  /* LIVE INDICATOR */
+  .live-badge {
+    display: inline-flex; align-items: center; gap: 0.4rem;
+    font-size: 0.7rem; letter-spacing: 2px; color: var(--success);
+    background: rgba(0,255,100,0.08); border: 1px solid rgba(0,255,100,0.25);
+    padding: 0.2rem 0.7rem; border-radius: 12px;
+    font-family: 'Orbitron', monospace;
+  }
+
+  /* DIVIDER */
+  .divider {
+    border: none; border-top: 1px solid var(--glass-border);
+    margin: 1.5rem 0;
+  }
+
+  /* HAMBURGER */
+  .hamburger { display: none; flex-direction: column; gap: 5px; cursor: pointer; padding: 5px; }
+  .hamburger span { display: block; width: 24px; height: 2px; background: var(--neon); border-radius: 2px; transition: all 0.3s; }
+  .mobile-nav {
+    display: none; flex-direction: column;
+    background: rgba(2,11,24,0.98);
+    border-top: 1px solid var(--glass-border);
+    padding: 1rem 0;
+    position: absolute; top: 70px; left: 0; right: 0;
+    backdrop-filter: blur(20px);
+    z-index: 999;
+  }
+  .mobile-nav.open { display: flex; }
+  .mobile-nav .nav-link { padding: 0.8rem 1.5rem; border-radius: 0; width: 100%; }
+
+  @media (max-width: 640px) {
+    .hamburger { display: flex; }
+    .nav-links { display: none; }
+    .glass-card { padding: 1.5rem; }
+    .stat-overview { grid-template-columns: repeat(2, 1fr); }
+    .profile-stats-grid { grid-template-columns: 1fr 1fr; }
+    .page-title { font-size: 1.1rem; }
+    .lb-header { font-size: 1.3rem; }
+    .admin-stat-val { font-size: 1.4rem; }
+  }
+`;
+
+// ===== PARTICLES BACKGROUND =====
+function ParticlesCanvas() {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    let W = canvas.width = window.innerWidth;
+    let H = canvas.height = window.innerHeight;
+    let animId;
+
+    const nodes = Array.from({ length: 70 }, () => ({
+      x: Math.random() * W, y: Math.random() * H,
+      vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.4,
+      r: Math.random() * 2 + 1,
+    }));
+
+    const resize = () => {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+    };
+    window.addEventListener('resize', resize);
+
+    const draw = () => {
+      ctx.clearRect(0, 0, W, H);
+      nodes.forEach(n => {
+        n.x += n.vx; n.y += n.vy;
+        if (n.x < 0 || n.x > W) n.vx *= -1;
+        if (n.y < 0 || n.y > H) n.vy *= -1;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,160,255,0.5)';
+        ctx.fill();
+      });
+      nodes.forEach((a, i) => {
+        for (let j = i + 1; j < nodes.length; j++) {
+          const b = nodes[j];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (d < 120) {
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = `rgba(0,150,255,${0.15 * (1 - d / 120)})`;
+            ctx.lineWidth = 0.5;
+            ctx.stroke();
+          }
+        }
+      });
+      animId = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => { cancelAnimationFrame(animId); window.removeEventListener('resize', resize); };
+  }, []);
+
+  return <canvas id="particles" ref={canvasRef} />;
+}
+
+// ===== NAVBAR =====
+function Navbar({ page, setPage, currentTeam, onLogout }) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const navItems = currentTeam
+    ? [
+        { key: 'leaderboard', label: 'Leaderboard' },
+        { key: 'profile', label: 'Profile' },
+        { key: 'game', label: 'Play' },
+      ]
+    : [];
+
+  const NavLinks = () => (
+    <>
+      {navItems.map(item => (
+        <button key={item.key} className={`nav-link${page === item.key ? ' active' : ''}`}
+          onClick={() => { setPage(item.key); setMobileOpen(false); }}>
+          {item.label}
+        </button>
+      ))}
+      {currentTeam && (
+        <button className="nav-link logout" onClick={() => { onLogout(); setMobileOpen(false); }}>
+          Logout
+        </button>
+      )}
+    </>
+  );
+
+  return (
+    <>
+      <nav className="navbar">
+        <div className="navbar-brand" onClick={() => setPage(currentTeam ? 'game' : 'landing')}>
+          <div className="nav-logo">MM</div>
+          <span className="nav-title">MAP MYST</span>
+        </div>
+        <div className="nav-links"><NavLinks /></div>
+        <div className="hamburger" onClick={() => setMobileOpen(!mobileOpen)}>
+          <span /><span /><span />
+        </div>
+      </nav>
+      <div className={`mobile-nav${mobileOpen ? ' open' : ''}`}>
+        <NavLinks />
+      </div>
+    </>
+  );
+}
+
+// ===== LANDING PAGE =====
+function LandingPage({ setPage, setLandingTeamName, allTeams }) {
+  const [teamName, setTeamName] = useState('');
+  const [error, setError] = useState('');
+
+  const handleSubmit = () => {
+    const name = teamName.trim();
+    if (!name) { setError('Please enter your team name.'); return; }
+    if (name.length < 2) { setError('Team name must be at least 2 characters.'); return; }
+    setLandingTeamName(name);
+    const exists = allTeams.find(t => t.team_name.toLowerCase() === name.toLowerCase());
+    setPage(exists ? 'login' : 'register');
+  };
+
+  return (
+    <div className="page">
+      <div className="glass-card" style={{ textAlign: 'center' }}>
+        <div style={{ fontSize: '3rem', marginBottom: '0.5rem' }}>🗺️</div>
+        <h1 className="page-title" style={{ marginBottom: '0.25rem' }}>TEAM ENTRY PORTAL</h1>
+        <p className="page-subtitle">Enter your team name to begin the hunt</p>
+        <div className="input-group">
+          <label className="input-label">Team Name</label>
+          <input
+            className={`input-field${error ? ' error' : ''}`}
+            placeholder="Enter Your Team Name"
+            value={teamName}
+            onChange={e => { setTeamName(e.target.value); setError(''); }}
+            onKeyDown={e => e.key === 'Enter' && handleSubmit()}
+            autoFocus
+          />
+          {error && <p className="error-msg">{error}</p>}
+        </div>
+        <button className="btn" onClick={handleSubmit}>SUBMIT</button>
+        <hr className="divider" />
+        <p style={{ fontSize: '0.8rem', color: 'var(--text-dim)', marginBottom: '0.75rem' }}>
+          New team? We'll take you to register. Existing team? Straight to login.
+        </p>
+        <button className="btn btn-secondary" style={{ fontSize: '0.75rem', padding: '0.5rem' }}
+          onClick={() => setPage('leaderboard')}>
+          VIEW LEADERBOARD
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ===== REGISTER PAGE =====
+function RegisterPage({ landingTeamName, onRegister, setPage }) {
+  const [form, setForm] = useState({ team_name: landingTeamName || '', password: '', confirm: '' });
+  const [errors, setErrors] = useState({});
+  const [shakeFields, setShakeFields] = useState({});
+
+  const shake = (field) => {
+    setShakeFields(p => ({ ...p, [field]: true }));
+    setTimeout(() => setShakeFields(p => ({ ...p, [field]: false })), 500);
+  };
+
+  const validate = () => {
+    const e = {};
+    if (!form.team_name.trim() || form.team_name.trim().length < 2) e.team_name = 'Team name must be at least 2 characters.';
+    if (form.password.length !== 3) e.password = 'Password must be exactly 3 characters.';
+    if (form.password !== form.confirm) e.confirm = 'Passwords do not match.';
+    return e;
+  };
+
+  const handleSubmit = async () => {
+    const e = validate();
+    if (Object.keys(e).length > 0) {
+      setErrors(e);
+      Object.keys(e).forEach(k => shake(k));
+      return;
+    }
+    const success = await onRegister(form.team_name.trim(), form.password);
+    if (!success) {
+      setErrors({ team_name: 'Team name already taken. Choose another.' });
+      shake('team_name');
+    }
+  };
+
+  const Field = ({ field, label, placeholder, type = 'text', maxLen }) => (
+    <div className="input-group">
+      <label className="input-label">{label}</label>
+      <input
+        className={`input-field${errors[field] ? ' error' : ''}${shakeFields[field] ? ' shake' : ''}`}
+        type={type} placeholder={placeholder}
+        maxLength={maxLen}
+        value={form[field]}
+        onChange={e => { setForm(p => ({ ...p, [field]: e.target.value })); setErrors(p => ({ ...p, [field]: '' })); }}
+        onKeyDown={e => e.key === 'Enter' && handleSubmit()}
+      />
+      {errors[field] && <p className="error-msg">{errors[field]}</p>}
+    </div>
+  );
+
+  return (
+    <div className="page">
+      <div className="glass-card">
+        <h1 className="page-title">REGISTER TEAM</h1>
+        <p className="page-subtitle">Create your account to start the hunt</p>
+        <Field field="team_name" label="Team Name" placeholder="Your Team Name" />
+        <Field field="password" label="Password (3 characters exactly)" placeholder="3-char password" type="password" maxLen={3} />
+        <Field field="confirm" label="Confirm Password" placeholder="Repeat password" type="password" maxLen={3} />
+        <button className="btn" onClick={handleSubmit} style={{ marginBottom: '0.75rem' }}>REGISTER & START HUNT</button>
+        <button className="btn btn-secondary" onClick={() => setPage('landing')} style={{ fontSize: '0.8rem' }}>← Back</button>
+      </div>
+    </div>
+  );
+}
+
+// ===== LOGIN PAGE =====
+function LoginPage({ landingTeamName, onLogin, setPage }) {
+  const [form, setForm] = useState({ team_name: landingTeamName || '', password: '' });
+  const [error, setError] = useState('');
+  const [shake, setShake] = useState(false);
+
+  const handleSubmit = async () => {
+    const result = await onLogin(form.team_name.trim(), form.password);
+    if (!result) {
+      setError('Invalid team name or password.');
+      setShake(true);
+      setTimeout(() => setShake(false), 500);
+    }
+  };
+
+  return (
+    <div className="page">
+      <div className="glass-card">
+        <h1 className="page-title">WELCOME BACK</h1>
+        <p className="page-subtitle">Login to resume your mission</p>
+        {error && (
+          <div style={{
+            padding: '0.7rem 1rem', background: 'rgba(255,50,100,0.1)',
+            border: '1px solid rgba(255,50,100,0.3)', borderRadius: '8px',
+            color: 'var(--error)', marginBottom: '1rem', textAlign: 'center',
+            fontSize: '0.88rem', animation: 'fadeInUp 0.3s ease'
+          }}>{error}</div>
+        )}
+        <div className="input-group">
+          <label className="input-label">Team Name</label>
+          <input className={`input-field${shake ? ' shake' : ''}`} placeholder="Your Team Name"
+            value={form.team_name}
+            onChange={e => { setForm(p => ({ ...p, team_name: e.target.value })); setError(''); }}
+            onKeyDown={e => e.key === 'Enter' && handleSubmit()} />
+        </div>
+        <div className="input-group">
+          <label className="input-label">Password</label>
+          <input className={`input-field${shake ? ' shake' : ''}`} type="password" placeholder="3-char password"
+            maxLength={3} value={form.password}
+            onChange={e => { setForm(p => ({ ...p, password: e.target.value })); setError(''); }}
+            onKeyDown={e => e.key === 'Enter' && handleSubmit()} />
+        </div>
+        <button className="btn" onClick={handleSubmit} style={{ marginBottom: '0.75rem' }}>LOGIN & RESUME</button>
+        <button className="btn btn-secondary" onClick={() => setPage('landing')} style={{ fontSize: '0.8rem' }}>← Back</button>
+      </div>
+    </div>
+  );
+}
+
+// ===== GAME PAGE =====
+function GamePage({ currentTeam, onAnswerSubmit, setPage }) {
+  const qIndex = currentTeam.current_question - 1;
+  const question = QUESTIONS[qIndex];
+  const [answer, setAnswer] = useState('');
+  const [result, setResult] = useState(null); // null | 'correct' | 'incorrect'
+  const [shake, setShake] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const startRef = useRef(Date.now());
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    startRef.current = Date.now();
+    setAnswer(''); setResult(null);
+    if (inputRef.current) inputRef.current.focus();
+  }, [currentTeam.current_question]);
+
+  useEffect(() => {
+    const interval = setInterval(() => setElapsed(Date.now() - startRef.current), 1000);
+    return () => clearInterval(interval);
+  }, [currentTeam.current_question]);
+
+  const handleSubmit = async () => {
+    if (!answer.trim() || loading || result === 'correct') return;
+    setLoading(true);
+    const correct = answer.trim().toLowerCase() === question.answer.toLowerCase();
+    if (correct) {
+      setResult('correct');
+      const duration = Date.now() - startRef.current;
+      await onAnswerSubmit(question, duration);
+      setTimeout(() => {
+        setResult(null); setLoading(false);
+      }, 1500);
+    } else {
+      setResult('incorrect');
+      setShake(true);
+      setTimeout(() => { setShake(false); setResult(null); setLoading(false); }, 800);
+    }
+  };
+
+  if (!question) return null;
+
+  const totalElapsedMs = (currentTeam.total_time || 0) + elapsed;
+
+  return (
+    <div className="page">
+      <div className="glass-card medium">
+        <div className="progress-track">
+          {QUESTIONS.map((_, i) => (
+            <div key={i} className={`progress-step${i < qIndex ? ' done' : i === qIndex ? ' current' : ''}`} />
+          ))}
+          <div className={`progress-step${currentTeam.completed ? ' done' : qIndex >= 5 ? ' current' : ''}`} />
+        </div>
+
+        <div className="question-header">
+          <div className="q-number">QUESTION {question.id} / 5</div>
+          <div className="q-timer"><div className="timer-dot" />{formatTimeHHMM(elapsed)}</div>
+          <div className="q-points-badge">+{question.points} PTS</div>
+        </div>
+
+        <div className="points-display">
+          <div className="stat-mini">
+            <div className="stat-mini-val">{currentTeam.points}</div>
+            <div className="stat-mini-label">Total Points</div>
+          </div>
+          <div className="stat-mini">
+            <div className="stat-mini-val">{formatTimeHHMM(totalElapsedMs)}</div>
+            <div className="stat-mini-label">Total Time</div>
+          </div>
+          {currentTeam.letter_fragments.length > 0 && (
+            <div className="stat-mini">
+              <div className="stat-mini-val" style={{ fontSize: '0.9rem', letterSpacing: '2px', color: 'var(--gold)' }}>
+                {currentTeam.letter_fragments.join('')}
+              </div>
+              <div className="stat-mini-label">Fragments</div>
+            </div>
+          )}
+        </div>
+
+        <p className="question-text">{question.text}</p>
+
+        {result && (
+          <div className={`answer-result ${result}`}>
+            {result === 'correct' ? '✓ CORRECT! Loading next question...' : '✗ WRONG ANSWER. Try again!'}
+          </div>
+        )}
+
+        <div className="input-group" style={{ marginBottom: '1rem' }}>
+          <input ref={inputRef}
+            className={`input-field${result === 'incorrect' ? ' error' : ''}${shake ? ' shake' : ''}`}
+            placeholder="Enter your answer..."
+            value={answer}
+            onChange={e => setAnswer(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && handleSubmit()}
+            disabled={result === 'correct'}
+            style={{ fontSize: '1.05rem', textAlign: 'center', letterSpacing: '1px' }}
+          />
+        </div>
+        <button className="btn" onClick={handleSubmit} disabled={loading || result === 'correct'}>
+          {loading ? 'CHECKING...' : 'SUBMIT ANSWER'}
+        </button>
+
+        <hr className="divider" />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+            Fragment on solve: <span style={{ color: 'var(--neon)', fontFamily: 'Orbitron, monospace' }}>{question.fragment}</span>
+          </span>
+          <button className="btn btn-secondary" style={{ width: 'auto', padding: '0.3rem 0.8rem', fontSize: '0.75rem' }}
+            onClick={() => setPage('leaderboard')}>
+            LEADERBOARD
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ===== FINAL CHALLENGE =====
+function FinalChallenge({ currentTeam, onFinalSubmit }) {
+  const fragments = [...currentTeam.letter_fragments];
+  const shuffled = useRef([...fragments].sort(() => Math.random() - 0.5));
+  const [answer, setAnswer] = useState('');
+  const [result, setResult] = useState(null);
+  const [shake, setShake] = useState(false);
+  const startRef = useRef(Date.now());
+
+  const handleSubmit = async () => {
+    const correct = answer.trim().toLowerCase() === FINAL_ANSWER;
+    if (correct) {
+      setResult('correct');
+      const duration = Date.now() - startRef.current;
+      await onFinalSubmit(duration);
+    } else {
+      setResult('incorrect');
+      setShake(true);
+      setTimeout(() => { setShake(false); setResult(null); }, 800);
+    }
+  };
+
+  return (
+    <div className="page">
+      <div className="glass-card medium">
+        <div style={{ textAlign: 'center', marginBottom: '0.5rem' }}>
+          <span style={{ fontSize: '2.5rem' }}>🔮</span>
+        </div>
+        <h1 className="final-title">FINAL MYSTERY CHALLENGE</h1>
+        <p className="page-subtitle" style={{ marginBottom: '1rem' }}>
+          You've collected all fragments! Rearrange them to reveal the final mystery word.
+        </p>
+
+        <div style={{ textAlign: 'center', marginBottom: '0.75rem' }}>
+          <span style={{ fontSize: '0.8rem', color: 'var(--text-dim)', letterSpacing: '1px' }}>SHUFFLED FRAGMENTS</span>
+        </div>
+        <div className="fragment-blocks">
+          {shuffled.current.map((frag, i) => (
+            <div key={i} className="fragment-block">{frag}</div>
+          ))}
+        </div>
+
+        <p style={{ textAlign: 'center', fontSize: '0.85rem', color: 'var(--text-dim)', marginBottom: '1.5rem' }}>
+          Combine the fragments in the correct order to form a single word
+        </p>
+
+        {result === 'correct' && (
+          <div className="answer-result correct">✓ BRILLIANT! You've cracked the mystery!</div>
+        )}
+
+        <div className="input-group" style={{ marginBottom: '1rem' }}>
+          <input
+            className={`input-field${result === 'incorrect' ? ' error' : ''}${shake ? ' shake' : ''}`}
+            placeholder="Type the final mystery word..."
+            value={answer}
+            onChange={e => setAnswer(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && handleSubmit()}
+            disabled={result === 'correct'}
+            style={{ fontSize: '1.1rem', textAlign: 'center', letterSpacing: '2px' }}
+          />
+        </div>
+        {result === 'incorrect' && <p className="error-msg" style={{ textAlign: 'center', marginBottom: '0.75rem' }}>❌ Incorrect. Try rearranging the fragments differently.</p>}
+
+        <button className="btn" style={{ background: 'linear-gradient(135deg, #664400, #cc8800)' }}
+          onClick={handleSubmit} disabled={result === 'correct'}>
+          REVEAL THE MYSTERY
+        </button>
+
+        <p style={{ textAlign: 'center', fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '1rem' }}>
+          Bonus reward: +{FINAL_POINTS} points
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ===== COMPLETE PAGE =====
+function CompletePage({ currentTeam, allTeams, setPage }) {
+  const sorted = [...allTeams].filter(t => !t.disqualified)
+    .sort((a, b) => b.points - a.points || a.total_time - b.total_time);
+  const rank = sorted.findIndex(t => t.team_name === currentTeam.team_name) + 1;
+
+  const colors = ['#ff6b6b', '#ffd700', '#00ff88', '#00c8ff', '#aa88ff', '#ff88aa'];
+
+  return (
+    <div className="page" style={{ position: 'relative', overflow: 'hidden' }}>
+      {Array.from({ length: 20 }).map((_, i) => (
+        <div key={i} className="confetti-piece" style={{
+          left: `${Math.random() * 100}%`,
+          background: colors[Math.floor(Math.random() * colors.length)],
+          animationDuration: `${2 + Math.random() * 3}s`,
+          animationDelay: `${Math.random() * 2}s`,
+          top: '-20px',
+          transform: `rotate(${Math.random() * 360}deg)`,
+        }} />
+      ))}
+      <div className="glass-card" style={{ textAlign: 'center', border: '1px solid rgba(255,200,0,0.3)', boxShadow: '0 0 60px rgba(255,200,0,0.15)' }}>
+        <div style={{ fontSize: '4rem', marginBottom: '0.5rem' }}>🏆</div>
+        <h1 className="page-title complete-glow" style={{ color: 'var(--gold)', fontSize: '2rem', marginBottom: '0.25rem' }}>
+          HUNT COMPLETE!
+        </h1>
+        <p style={{ color: 'var(--text-dim)', marginBottom: '1.5rem', letterSpacing: '1px' }}>
+          Congratulations, <strong style={{ color: 'var(--neon)' }}>{currentTeam.team_name}</strong>!
+        </p>
+
+        <div className="profile-stats-grid">
+          <div className="stat-card">
+            <div className="stat-val">#{rank}</div>
+            <div className="stat-label">Final Rank</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-val">{currentTeam.points}</div>
+            <div className="stat-label">Total Points</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-val">{formatTime(currentTeam.total_time)}</div>
+            <div className="stat-label">Time Taken</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-val">6/6</div>
+            <div className="stat-label">Stages Done</div>
+          </div>
+        </div>
+
+        <div className="treasure-badge">
+          <div style={{ fontSize: '1.5rem', marginBottom: '0.25rem' }}>✨</div>
+          <div className="treasure-badge-title">⭐ TREASURE MASTER ⭐</div>
+          <p style={{ fontSize: '0.8rem', color: 'var(--text-dim)', marginTop: '0.25rem' }}>
+            Final Word Cracked: <strong style={{ color: 'var(--gold)', letterSpacing: '2px' }}>{FINAL_WORD}</strong>
+          </p>
+        </div>
+
+        <hr className="divider" />
+        <button className="btn" onClick={() => setPage('leaderboard')}>VIEW LEADERBOARD</button>
+      </div>
+    </div>
+  );
+}
+
+// ===== LEADERBOARD PAGE =====
+function LeaderboardPage({ allTeams, currentTeam }) {
+  const sorted = [...allTeams]
+    .filter(t => !t.disqualified)
+    .sort((a, b) => b.points - a.points || a.total_time - b.total_time);
+
+  return (
+    <div className="page" style={{ justifyContent: 'flex-start', paddingTop: '90px' }}>
+      <div style={{ width: '100%', maxWidth: '800px', padding: '2rem 0' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1rem', marginBottom: '0.25rem' }}>
+          <h1 className="lb-header">GLOBAL LEADERBOARD</h1>
+          <div className="live-badge"><div className="timer-dot" />LIVE</div>
+        </div>
+        <p className="lb-sub">Rankings update in real time — may the best team win</p>
+
+        <div className="glass-card wide" style={{ padding: '1.5rem' }}>
+          {sorted.length === 0 ? (
+            <p style={{ textAlign: 'center', color: 'var(--text-dim)', padding: '2rem' }}>
+              No teams registered yet. Be the first!
+            </p>
+          ) : (
+            <table className="lb-table">
+              <thead className="lb-thead">
+                <tr>
+                  <th style={{ width: '60px', textAlign: 'center' }}>Rank</th>
+                  <th>Team Name</th>
+                  <th style={{ textAlign: 'right' }}>Points</th>
+                  <th style={{ textAlign: 'right' }}>Time</th>
+                  <th style={{ textAlign: 'center' }}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map((team, i) => {
+                  const rank = i + 1;
+                  const isCurrent = currentTeam && team.team_name === currentTeam.team_name;
+                  return (
+                    <tr key={team.team_name}
+                      className={`lb-row${rank <= 3 ? ` top${rank}` : ''}${isCurrent ? ' current-team' : ''}`}>
+                      <td style={{ textAlign: 'center' }}>
+                        <div className={`rank-badge${rank <= 3 ? ` r${rank}` : ''}`}>
+                          {rank <= 3 ? ['🥇','🥈','🥉'][rank-1] : rank}
+                        </div>
+                      </td>
+                      <td>
+                        <span className="team-name-cell">{team.team_name}</span>
+                        {isCurrent && <span style={{ fontSize: '0.7rem', color: 'var(--neon)', marginLeft: '0.5rem' }}>(YOU)</span>}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <span className="points-cell">{team.points.toLocaleString()}</span>
+                      </td>
+                      <td style={{ textAlign: 'right', color: 'var(--text-dim)', fontSize: '0.85rem' }}>
+                        {formatTime(team.total_time)}
+                      </td>
+                      <td style={{ textAlign: 'center' }}>
+                        {team.completed
+                          ? <span className="completed-badge">✓ DONE</span>
+                          : <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+                              Q{team.current_question}
+                            </span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ===== PROFILE PAGE =====
+function ProfilePage({ currentTeam, allTeams }) {
+  const sorted = [...allTeams].filter(t => !t.disqualified)
+    .sort((a, b) => b.points - a.points || a.total_time - b.total_time);
+  const rank = sorted.findIndex(t => t.team_name === currentTeam.team_name) + 1;
+
+  return (
+    <div className="page">
+      <div className="glass-card medium">
+        <div className="profile-avatar">{currentTeam.team_name.charAt(0).toUpperCase()}</div>
+        <h2 className="profile-name">{currentTeam.team_name}</h2>
+        <p style={{ textAlign: 'center', color: 'var(--text-dim)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+          Registered {new Date(currentTeam.registration_time).toLocaleString()}
+        </p>
+
+        <div className="profile-stats-grid">
+          <div className="stat-card">
+            <div className="stat-val">#{rank || '–'}</div>
+            <div className="stat-label">Current Rank</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-val">{currentTeam.points.toLocaleString()}</div>
+            <div className="stat-label">Total Points</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-val">{formatTime(currentTeam.total_time)}</div>
+            <div className="stat-label">Time Elapsed</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-val">{Math.max(currentTeam.current_question - 1, 0)}/5</div>
+            <div className="stat-label">Questions Done</div>
+          </div>
+        </div>
+
+        {currentTeam.letter_fragments.length > 0 && (
+          <>
+            <h3 style={{ fontSize: '0.8rem', letterSpacing: '2px', color: 'var(--text-dim)', marginBottom: '0.75rem', textTransform: 'uppercase' }}>
+              Collected Fragments
+            </h3>
+            <div className="fragments-row">
+              {currentTeam.letter_fragments.map((f, i) => (
+                <span key={i} className="fragment-chip">{f}</span>
+              ))}
+            </div>
+          </>
+        )}
+
+        {currentTeam.question_times.length > 0 && (
+          <>
+            <hr className="divider" />
+            <h3 style={{ fontSize: '0.8rem', letterSpacing: '2px', color: 'var(--text-dim)', marginBottom: '0.75rem', textTransform: 'uppercase' }}>
+              Question Times
+            </h3>
+            {currentTeam.question_times.map(qt => (
+              <div key={qt.question_number} style={{
+                display: 'flex', justifyContent: 'space-between',
+                padding: '0.5rem 0.75rem', marginBottom: '0.4rem',
+                background: 'rgba(0,30,70,0.4)',
+                border: '1px solid var(--glass-border)',
+                borderRadius: '8px', fontSize: '0.85rem'
+              }}>
+                <span style={{ color: 'var(--text-dim)' }}>Question {qt.question_number}</span>
+                <span style={{ color: 'var(--neon)', fontFamily: 'Orbitron, monospace', fontSize: '0.78rem' }}>
+                  {formatTime(qt.duration)}
+                </span>
+              </div>
+            ))}
+          </>
+        )}
+
+        {currentTeam.completed && (
+          <div className="treasure-badge" style={{ marginTop: '1.5rem' }}>
+            <div style={{ fontSize: '2rem', marginBottom: '0.25rem' }}>🏆</div>
+            <div className="treasure-badge-title">⭐ TREASURE MASTER ⭐</div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ===== ADMIN PAGE =====
+function AdminPage({ allTeams, onResetTeam, onDisqualifyTeam, onAdjustPoints, onLogout }) {
+  const [password, setPassword] = useState('');
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  const [expandedTeam, setExpandedTeam] = useState(null);
+  const [adjusting, setAdjusting] = useState(null);
+  const [adjVal, setAdjVal] = useState('');
+  const [freeze, setFreeze] = useState(false);
+
+  const handleAdminLogin = () => {
+    if (password === 'ADM1N2025') { setLoggedIn(true); }
+    else { setLoginError('Invalid admin password.'); }
+  };
+
+  if (!loggedIn) {
+    return (
+      <div className="page">
+        <div className="glass-card">
+          <h1 className="page-title">ADMIN ACCESS</h1>
+          <p className="page-subtitle">Restricted zone — administrators only</p>
+          {loginError && <p className="error-msg" style={{ textAlign: 'center', marginBottom: '1rem' }}>{loginError}</p>}
+          <div className="input-group">
+            <label className="input-label">Admin Password</label>
+            <input className="input-field" type="password" placeholder="Enter admin password"
+              value={password} onChange={e => setPassword(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && handleAdminLogin()} />
+          </div>
+          <button className="btn" onClick={handleAdminLogin}>ACCESS DASHBOARD</button>
+        </div>
+      </div>
+    );
+  }
+
+  const active = allTeams.filter(t => !t.completed && !t.disqualified && t.current_question > 1);
+  const completed = allTeams.filter(t => t.completed);
+  const disq = allTeams.filter(t => t.disqualified);
+  const sorted = [...allTeams].sort((a, b) => b.points - a.points || a.total_time - b.total_time);
+
+  return (
+    <div className="page" style={{ justifyContent: 'flex-start', paddingTop: '90px' }}>
+      <div style={{ width: '100%', maxWidth: '1100px', padding: '2rem 1rem' }}>
+        <div className="admin-header">
+          <h1 className="page-title" style={{ textAlign: 'left', marginBottom: 0 }}>ADMIN DASHBOARD</h1>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <button className={`btn btn-secondary`} style={{ width: 'auto', padding: '0.4rem 0.9rem', fontSize: '0.75rem' }}
+              onClick={() => setFreeze(!freeze)}>
+              {freeze ? '▶ UNFREEZE LB' : '⏸ FREEZE LB'}
+            </button>
+            <button className="btn btn-danger" style={{ width: 'auto', padding: '0.4rem 0.9rem', fontSize: '0.75rem' }}
+              onClick={onLogout}>LOGOUT</button>
+          </div>
+        </div>
+
+        {freeze && (
+          <div style={{ padding: '0.6rem 1rem', background: 'rgba(255,170,0,0.1)', border: '1px solid rgba(255,170,0,0.3)', borderRadius: '8px', marginBottom: '1rem', color: '#ffaa00', fontSize: '0.85rem', textAlign: 'center' }}>
+            ⏸ Leaderboard is FROZEN — changes are tracked but not publicly reflected
+          </div>
+        )}
+
+        <div className="stat-overview">
+          {[
+            { val: allTeams.length, label: 'Total Teams' },
+            { val: active.length, label: 'Active' },
+            { val: completed.length, label: 'Completed' },
+            { val: disq.length, label: 'Disqualified' },
+          ].map(s => (
+            <div className="admin-stat-card" key={s.label}>
+              <div className="admin-stat-val">{s.val}</div>
+              <div className="admin-stat-label">{s.label}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="glass-card wide" style={{ overflow: 'auto' }}>
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Team Name</th>
+                <th>Points</th>
+                <th>Q#</th>
+                <th>Time</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map(team => (
+                <>
+                  <tr key={team.team_name} className={team.disqualified ? 'disq-row' : ''}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => setExpandedTeam(expandedTeam === team.team_name ? null : team.team_name)}>
+                    <td>
+                      <strong>{team.team_name}</strong>
+                      {expandedTeam === team.team_name && <span style={{ color: 'var(--neon)', marginLeft: '0.4rem', fontSize: '0.8rem' }}>▼</span>}
+                    </td>
+                    <td>
+                      {adjusting === team.team_name ? (
+                        <div style={{ display: 'flex', gap: '0.3rem' }} onClick={e => e.stopPropagation()}>
+                          <input className="input-field" type="number" value={adjVal}
+                            onChange={e => setAdjVal(e.target.value)}
+                            style={{ width: '80px', padding: '0.2rem 0.4rem', fontSize: '0.85rem' }} />
+                          <button className="admin-action-btn reset" onClick={() => { onAdjustPoints(team.team_name, parseInt(adjVal) || 0); setAdjusting(null); }}>✓</button>
+                          <button className="admin-action-btn" onClick={() => setAdjusting(null)} style={{ color: 'var(--text-dim)', borderColor: 'rgba(100,150,200,0.3)' }}>✗</button>
+                        </div>
+                      ) : (
+                        <span style={{ fontFamily: 'Orbitron, monospace', color: 'var(--neon)', fontSize: '0.88rem' }}>{team.points}</span>
+                      )}
+                    </td>
+                    <td style={{ color: 'var(--text-dim)' }}>{team.completed ? '✓' : team.current_question}</td>
+                    <td style={{ color: 'var(--text-dim)', fontSize: '0.82rem' }}>{formatTime(team.total_time)}</td>
+                    <td>
+                      {team.disqualified ? (
+                        <span style={{ color: 'var(--error)', fontSize: '0.75rem' }}>DISQ</span>
+                      ) : team.completed ? (
+                        <span><div className="status-dot done" style={{ display: 'inline-block' }}></div>Done</span>
+                      ) : team.current_question > 1 ? (
+                        <span><div className="status-dot active" style={{ display: 'inline-block' }}></div>Active</span>
+                      ) : (
+                        <span><div className="status-dot idle" style={{ display: 'inline-block' }}></div>Idle</span>
+                      )}
+                    </td>
+                    <td onClick={e => e.stopPropagation()}>
+                      <button className="admin-action-btn reset" onClick={() => onResetTeam(team.team_name)}>Reset</button>
+                      {!team.disqualified && (
+                        <button className="admin-action-btn disq" onClick={() => onDisqualifyTeam(team.team_name)}>Disq</button>
+                      )}
+                      <button className="admin-action-btn" style={{ color: 'var(--neon)', borderColor: 'rgba(0,200,255,0.3)' }}
+                        onClick={() => { setAdjusting(team.team_name); setAdjVal(String(team.points)); }}>
+                        Adj
+                      </button>
+                    </td>
+                  </tr>
+                  {expandedTeam === team.team_name && (
+                    <tr key={`${team.team_name}-detail`}>
+                      <td colSpan={6} style={{ background: 'rgba(0,50,100,0.2)', padding: '1rem' }}>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-dim)', marginBottom: '0.5rem', letterSpacing: '1px', textTransform: 'uppercase' }}>Question Time Log</div>
+                        {team.question_times.length === 0
+                          ? <span style={{ fontSize: '0.82rem', color: 'var(--text-dim)' }}>No questions answered yet.</span>
+                          : team.question_times.map(qt => (
+                            <div key={qt.question_number} style={{ display: 'flex', gap: '1rem', marginBottom: '0.3rem', fontSize: '0.85rem' }}>
+                              <span style={{ color: 'var(--neon)', minWidth: '60px' }}>Q{qt.question_number}:</span>
+                              <span style={{ color: 'var(--text-dim)' }}>Duration: {formatTime(qt.duration)}</span>
+                              <span style={{ color: 'var(--text-dim)' }}>Ended: {new Date(qt.end_time).toLocaleTimeString()}</span>
+                            </div>
+                          ))
+                        }
+                        <div style={{ marginTop: '0.75rem', fontSize: '0.82rem' }}>
+                          <span style={{ color: 'var(--text-dim)', marginRight: '1rem' }}>
+                            Fragments: <strong style={{ color: 'var(--neon)', letterSpacing: '2px' }}>{team.letter_fragments.join('') || '–'}</strong>
+                          </span>
+                          <span style={{ color: 'var(--text-dim)' }}>
+                            Registered: {new Date(team.registration_time).toLocaleString()}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </>
+              ))}
+            </tbody>
+          </table>
+          {sorted.length === 0 && (
+            <p style={{ textAlign: 'center', color: 'var(--text-dim)', padding: '2rem' }}>No teams registered yet.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ===== MAIN APP =====
+export default function App() {
+  const [page, setPage] = useState('landing');
+  const [allTeams, setAllTeams] = useState([]);
+  const [currentTeam, setCurrentTeam] = useState(null);
+  const [landingTeamName, setLandingTeamName] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  // Inject CSS
+  useEffect(() => {
+    const style = document.createElement('style');
+    style.textContent = GLOBAL_CSS;
+    document.head.appendChild(style);
+    return () => document.head.removeChild(style);
+  }, []);
+
+  // Load persisted state
+  useEffect(() => {
+    (async () => {
+      const teams = await loadTeams();
+      setAllTeams(teams);
+      const teamName = await loadCurrentTeamName();
+      if (teamName) {
+        const team = teams.find(t => t.team_name === teamName);
+        if (team) {
+          setCurrentTeam(team);
+          if (team.completed) setPage('complete');
+          else if (team.current_question > 5) setPage('final');
+          else setPage('game');
+        }
+      }
+      setLoading(false);
+    })();
+  }, []);
+
+  // Poll for leaderboard updates
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      const teams = await loadTeams();
+      setAllTeams(teams);
+      // Sync current team if it changed from elsewhere
+      if (currentTeam) {
+        const updated = teams.find(t => t.team_name === currentTeam.team_name);
+        if (updated && updated.points !== currentTeam.points) setCurrentTeam(updated);
+      }
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [currentTeam]);
+
+  const syncTeams = async (teams) => {
+    await saveTeams(teams);
+    setAllTeams(teams);
+  };
+
+  const handleRegister = async (teamName, password) => {
+    const teams = await loadTeams();
+    if (teams.find(t => t.team_name.toLowerCase() === teamName.toLowerCase())) return false;
+    const newTeam = {
+      team_name: teamName,
+      password_hash: hashPwd(password),
+      points: 0,
+      current_question: 1,
+      question_times: [],
+      letter_fragments: [],
+      total_time: 0,
+      completed: false,
+      disqualified: false,
+      registration_time: new Date().toISOString(),
+    };
+    const updated = [...teams, newTeam];
+    await syncTeams(updated);
+    setCurrentTeam(newTeam);
+    await saveCurrentTeamName(teamName);
+    setPage('game');
+    return true;
+  };
+
+  const handleLogin = async (teamName, password) => {
+    const teams = await loadTeams();
+    const team = teams.find(t => t.team_name.toLowerCase() === teamName.toLowerCase());
+    if (!team || team.password_hash !== hashPwd(password)) return false;
+    setCurrentTeam(team);
+    await saveCurrentTeamName(team.team_name);
+    if (team.completed) setPage('complete');
+    else if (team.current_question > 5) setPage('final');
+    else setPage('game');
+    return true;
+  };
+
+  const handleLogout = async () => {
+    setCurrentTeam(null);
+    await saveCurrentTeamName(null);
+    setPage('landing');
+  };
+
+  const handleAnswerSubmit = async (question, duration) => {
+    const teams = await loadTeams();
+    const idx = teams.findIndex(t => t.team_name === currentTeam.team_name);
+    if (idx === -1) return;
+    const team = { ...teams[idx] };
+    const now = Date.now();
+    const startTime = now - duration;
+
+    team.question_times = [...team.question_times, {
+      question_number: question.id,
+      start_time: startTime,
+      end_time: now,
+      duration,
+    }];
+    team.letter_fragments = [...team.letter_fragments, question.fragment];
+    team.points += question.points;
+    team.total_time += duration;
+    team.current_question += 1;
+
+    teams[idx] = team;
+    await syncTeams(teams);
+    setCurrentTeam(team);
+
+    if (team.current_question > 5) setPage('final');
+  };
+
+  const handleFinalSubmit = async (duration) => {
+    const teams = await loadTeams();
+    const idx = teams.findIndex(t => t.team_name === currentTeam.team_name);
+    if (idx === -1) return;
+    const team = { ...teams[idx] };
+    team.points += FINAL_POINTS;
+    team.total_time += duration;
+    team.completed = true;
+    team.completion_time = new Date().toISOString();
+    teams[idx] = team;
+    await syncTeams(teams);
+    setCurrentTeam(team);
+    setPage('complete');
+  };
+
+  const handleResetTeam = async (teamName) => {
+    const teams = await loadTeams();
+    const idx = teams.findIndex(t => t.team_name === teamName);
+    if (idx === -1) return;
+    teams[idx] = { ...teams[idx], points: 0, current_question: 1, question_times: [], letter_fragments: [], total_time: 0, completed: false, disqualified: false };
+    await syncTeams(teams);
+  };
+
+  const handleDisqualifyTeam = async (teamName) => {
+    const teams = await loadTeams();
+    const idx = teams.findIndex(t => t.team_name === teamName);
+    if (idx === -1) return;
+    teams[idx] = { ...teams[idx], disqualified: !teams[idx].disqualified };
+    await syncTeams(teams);
+  };
+
+  const handleAdjustPoints = async (teamName, points) => {
+    const teams = await loadTeams();
+    const idx = teams.findIndex(t => t.team_name === teamName);
+    if (idx === -1) return;
+    teams[idx] = { ...teams[idx], points };
+    await syncTeams(teams);
+  };
+
+  const setPageSecure = (target) => {
+    if (!currentTeam) {
+      if (['game', 'final', 'profile', 'complete'].includes(target)) { setPage('landing'); return; }
+    }
+    if (target === 'final' && currentTeam && currentTeam.current_question <= 5) { setPage('game'); return; }
+    if (target === 'complete' && currentTeam && !currentTeam.completed) { setPage(currentTeam.current_question > 5 ? 'final' : 'game'); return; }
+    setPage(target);
+  };
+
+  if (loading) {
+    return (
+      <>
+        <style>{GLOBAL_CSS}</style>
+        <ParticlesCanvas />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', flexDirection: 'column', gap: '1rem' }}>
+          <div className="nav-logo" style={{ width: 60, height: 60, fontSize: '18px' }}>MM</div>
+          <p style={{ color: 'var(--neon)', fontFamily: 'Orbitron, monospace', letterSpacing: '3px', fontSize: '0.85rem' }}>LOADING...</p>
+        </div>
+      </>
+    );
+  }
+
+  const getActivePage = () => {
+    if (page === 'admin') return (
+      <AdminPage
+        allTeams={allTeams}
+        onResetTeam={handleResetTeam}
+        onDisqualifyTeam={handleDisqualifyTeam}
+        onAdjustPoints={handleAdjustPoints}
+        onLogout={() => setPage('landing')}
+      />
+    );
+
+    return (
+      <>
+        <Navbar page={page} setPage={setPageSecure} currentTeam={currentTeam} onLogout={handleLogout} />
+        {page === 'landing' && (
+          <LandingPage setPage={setPage} setLandingTeamName={setLandingTeamName} allTeams={allTeams} />
+        )}
+        {page === 'register' && (
+          <RegisterPage landingTeamName={landingTeamName} onRegister={handleRegister} setPage={setPage} />
+        )}
+        {page === 'login' && (
+          <LoginPage landingTeamName={landingTeamName} onLogin={handleLogin} setPage={setPage} />
+        )}
+        {page === 'game' && currentTeam && currentTeam.current_question <= 5 && (
+          <GamePage currentTeam={currentTeam} onAnswerSubmit={handleAnswerSubmit} setPage={setPageSecure} />
+        )}
+        {page === 'final' && currentTeam && currentTeam.current_question > 5 && !currentTeam.completed && (
+          <FinalChallenge currentTeam={currentTeam} onFinalSubmit={handleFinalSubmit} />
+        )}
+        {page === 'complete' && currentTeam && (
+          <CompletePage currentTeam={currentTeam} allTeams={allTeams} setPage={setPageSecure} />
+        )}
+        {page === 'leaderboard' && (
+          <LeaderboardPage allTeams={allTeams} currentTeam={currentTeam} />
+        )}
+        {page === 'profile' && currentTeam && (
+          <ProfilePage currentTeam={currentTeam} allTeams={allTeams} />
+        )}
+      </>
+    );
+  };
+
+  return (
+    <>
+      <ParticlesCanvas />
+      <div className="app-wrapper">
+        {getActivePage()}
+      </div>
+      {/* Admin access hint */}
+      {page === 'landing' && (
+        <div style={{ position: 'fixed', bottom: '1rem', right: '1rem', zIndex: 999 }}>
+          <button className="btn btn-secondary" style={{ width: 'auto', padding: '0.35rem 0.75rem', fontSize: '0.7rem', opacity: 0.5 }}
+            onClick={() => setPage('admin')}>
+            ADMIN
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
